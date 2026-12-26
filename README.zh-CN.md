@@ -12,7 +12,7 @@
 
 <p align="center">
   <a href="https://github.com/reallysec/RST-AI-Copilot-for-Splunk/releases"><img src="https://img.shields.io/github/v/release/reallysec/RST-AI-Copilot-for-Splunk?label=release&color=65A637" alt="最新版本"></a>
-  <img src="https://img.shields.io/badge/%E7%A4%BE%E5%8C%BA%E7%89%88-%E5%85%8D%E8%B4%B9-65A637" alt="社区版：免费">
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-AGPL--3.0-1BA9F5" alt="License: AGPL-3.0"></a>
   <img src="https://img.shields.io/badge/Splunk%20Enterprise-10.0%E2%80%9310.5-000000" alt="Splunk Enterprise 10.0-10.5">
   <img src="https://img.shields.io/badge/package-.spl-000000" alt="Splunk 应用包">
   <a href="https://reallysec.com/docs/splunk-ai-copilot"><img src="https://img.shields.io/badge/docs-reallysec.com-343741" alt="文档"></a>
@@ -55,18 +55,22 @@ $SPLUNK_HOME/bin/splunk restart
 
 安装过程不需要填写任何信息，也不用改配置文件。打开应用，进 **系统设置 → AI 配置**，填入大模型端点和密钥，确认索引白名单。许可、对外通道和威胁情报也都在应用里配置，保存后立即生效，不用重启。首页带有首次使用清单和一键演示数据。
 
-所有版本共用一个安装包。没有许可时就是免费的社区版；在 **系统设置 → 产品激活** 导入许可即可原地解锁专业版或企业版，不用重装，数据保留。
+不需要注册或激活。企业版用的是同一个安装包：在 **系统设置 → 产品激活** 激活许可证即可原地解锁，不用重装，数据保留。只想运行开源代码，可以从本仓库自行构建，见 [CONTRIBUTING](CONTRIBUTING.md)。
 
 ## 功能
 
-以下全部包含在免费的社区版里。
+以下能力全部开源，不限用户数、查询量、告警量和模型调用次数。模型由你自带。
 
 - **NL → SPL**：自然语言转只读 SPL，带试跑、结果表与统计表、多轮追问。在 agentic 引擎上会探查真实字段结构、答题前自我校验查询。
 - **日志研读**：一条原始事件 → 日志类型、关键字段、指标、严重度和后续步骤。
 - **字段字典**：逐层下钻 索引 → sourcetype → 字段，附覆盖率、基数和样例值，读自 Splunk 实时元数据。
 - **喂给模型的上下文**：处置手册 / SOP 知识库（RAG）、同步进 RAG 的 Splunk saved searches / lookups / macros / data models，以及沉淀已验证查询的方案库，让生成的 SPL 用你真实的名字。
 - **ATT&CK 覆盖热力图**：把已部署规则和 ES 关联搜索映射到 ATT&CK 矩阵上。
-- **平台健康**：Splunk 部署体检，以及最慢的定时搜索清单。
+- **告警研判**：按签名与实体聚类，模型评分的严重度与误报判断，支持自动研判。
+- **告警调查**：对告警和证据做一轮分析，给出时间线、MITRE ATT&CK 攻击链、受影响资产和处置建议。
+- **检测规则**：意图 → 可部署的定时 saved search，带触发条件和 notable 动作。
+- **告警降噪与报表**：按规则统计误报率并给出收敛建议；报表手动生成并存档。
+- **平台健康**：Splunk 部署体检和 AI 解读，以及 SPL 性能顾问。
 - **隐私控制**：字段脱敏 —— `cloud` / `private` / `airgapped` —— 在数据到达模型前脱去 IP、邮箱、密钥和 PII。
 - **数据接入助手**：原始样本 → 生成 `props.conf` / `transforms.conf`，并在真实数据上试跑覆盖率。
 - **搜索栏命令**：`| copilot "问题"` 生成并运行只读 SPL；`| splexplain` 解释一条查询并给出改写建议。
@@ -79,11 +83,22 @@ $SPLUNK_HOME/bin/splunk restart
   </tr>
 </table>
 
-## 专业版与企业版
+## 企业版
 
-专业版解锁四个 AI 引擎和报表：**告警批量研判**（按签名与实体聚类、评分排序）、**告警调查**（agentic 自主取证、时间线、MITRE ATT&CK 攻击链、受影响资产、误报判定）、**检测规则副驾**（意图 → 可部署的定时 saved search，带触发条件和 notable 动作）、**平台运维副驾**（对体检结果的 AI 解读和 SPL 性能顾问），以及告警降噪和定时报告。企业版再加组织级集成。试用为一个搜索头上 14 天的企业版全功能，在[官网](https://reallysec.com/products/splunk-ai-copilot/trial)申请，再把许可密钥粘贴到激活页。
+适合想让 AI 多干些活，或需要接入公司现有体系的团队：
 
-社区版里付费功能照样看得见：付费页面以预览模式打开，带一份示例结果，点运行会弹出升级提示。
+| | 开源版 | 企业版 |
+|---|:---:|:---:|
+| [功能](#功能)一节的全部能力 | ✅ | ✅ |
+| **自主调查**：AI 自己多轮检索取证 | — | ✅ |
+| **事件报告**、**定时报表**和自动推送 | — | ✅ |
+| **Splunk ES 写回**、**工单**（ServiceNow / Jira，Beta）、**MCP 服务** | — | ✅ |
+| **审计转发**到 SIEM、**多模型自动切换** | — | ✅ |
+| **离线激活许可证** | — | ✅ |
+| 价格 | 免费 | 每个搜索头或搜索头集群每年 4,800 美元 |
+| 授权 | AGPL-3.0 | 商业许可，无 AGPL 义务 |
+
+官方安装包里已经带有加密的企业版模块，默认锁定。[申请 14 天试用](https://reallysec.com/products/splunk-ai-copilot/trial) · [版本对比](EDITIONS.zh-CN.md)
 
 <table>
   <tr>
@@ -92,39 +107,17 @@ $SPLUNK_HOME/bin/splunk restart
   </tr>
 </table>
 
-<details>
-<summary><b>版本对比</b></summary>
-
-| | 社区版 | 专业版 | 企业版 |
-|---|:---:|:---:|:---:|
-| [功能](#功能)一节的全部能力 | ✅ | ✅ | ✅ |
-| **告警批量研判**：按签名与实体聚类，模型评分的严重度与误报判定 | — | ✅ | ✅ |
-| **告警调查**：时间线、攻击链、MITRE ATT&CK、受影响资产、推荐动作 | — | ✅ | ✅ |
-| **检测规则副驾**：意图 → 可部署的定时 saved search，带触发条件和 notable 动作 | — | ✅ | ✅ |
-| **平台运维副驾**：对 Splunk 体检的 AI 解读和 SPL 性能顾问 | — | ✅ | ✅ |
-| 告警降噪、报表与定时报告 | — | ✅ | ✅ |
-| ES Incident Review 写回 | — | — | ✅ |
-| 工单（ServiceNow / Jira，Beta） | — | — | ✅ |
-| MCP 服务 | — | — | ✅ |
-| 审计转发到 syslog / webhook（SIEM、SOAR） | — | — | ✅ |
-| 多提供方大模型故障转移与健康探测 | — | — | ✅ |
-| 离线 / 气隙激活 | — | — | ✅ |
-| 搜索头数 | 1 | 1 | 不限，含 SHC |
-| 模型调用次数 | 不限（用你自己的模型） | 不限 | 不限 |
-
-**Beta：** 工单和 Slack / Teams 通道目前只在本地模拟端点（stub）上验证过，尚未在真实的 ServiceNow、Jira、Slack 或 Teams 上验证。
-
-四个引擎以密文形式发布，解密密钥随许可下发并绑定主机。版本与购买：[reallysec.com](https://reallysec.com/products/splunk-ai-copilot)。试用与许可：[console.reallysec.com](https://console.reallysec.com)。
-
 <p align="center">
   <img src=".github/assets/investigate-report.zh.png" alt="告警调查报告" width="92%">
 </p>
 
-</details>
+**Beta：** 工单和 Slack / Teams 通道目前只在本地模拟端点上验证过，尚未在真实的 ServiceNow、Jira、Slack 或 Teams 上验证。
+
+**我们的承诺：** 已经开源的功能不会移进企业版，开源版也不会加用户数、查询量、告警量或模型调用量的限制。[全文](EDITIONS.zh-CN.md#开源承诺)
 
 ## 数据边界
 
-- 应用跑在 Splunk 内部。入站是 Splunk Web；出站是你配置的大模型端点，以及在线激活许可时的 `license.reallysec.com`（离线许可则不需要）。
+- 应用跑在 Splunk 内部。入站是 Splunk Web；出站是你配置的大模型端点，以及在线激活企业版许可证时的 `license.reallysec.com`（离线许可则不需要）。
 - 每条生成的检索都是只读，并被索引白名单框住。
 - 脱敏在数据到达模型之前完成；`airgapped` 模式下什么都不出实例。
 - 每次模型调用都是一条审计事件（`index=_internal sourcetype=copilot:audit`），仅含元数据 —— 从不记录提示词正文 —— 可转发到 SIEM（企业版）。
@@ -135,7 +128,7 @@ $SPLUNK_HOME/bin/splunk restart
 |---|---|
 | Splunk | Splunk Enterprise 10.0–10.5。agentic 引擎需 10.2+ 且 Python 3.13；低于此版本自动使用功能完整的 `requests` 引擎。实测环境：Splunk Enterprise 10.4.1、Python 3.13、RHEL 8 |
 | 平台 | `selfcontained` 安装包只支持 Linux x86_64（内含 x86_64 原生库）；Windows 或 ARM（aarch64）以及 Splunkbase 请用 `fallback` 安装包 |
-| Splunk Free | 只能用社区版功能。付费功能不可用：Splunk Free 没有登录，定时任务拿不到会话 key，许可心跳、定时报表和通知都不会运行 |
+| Splunk Free | 只能用开源版功能。企业版功能不可用：Splunk Free 没有登录，定时任务拿不到会话 key，许可心跳、定时报表和通知都不会运行 |
 | 大模型端点 | 火山方舟、任意 OpenAI 兼容 API、自建 vLLM / Ollama |
 | 安装 | 具备 `admin_all_objects` 权限的搜索头 |
 
@@ -143,9 +136,12 @@ $SPLUNK_HOME/bin/splunk restart
 
 - **提问与报错**：开一个 [issue](https://github.com/reallysec/RST-AI-Copilot-for-Splunk/issues)。什么问题去哪问，见 [SUPPORT](SUPPORT.md)。
 - **安全漏洞**：不要公开提 issue；按 [安全策略](SECURITY.md) 走。
+- **参与贡献**：见[贡献指南](CONTRIBUTING.md)。
 
-## 许可
+## 许可证
 
-RST AI Copilot for Splunk 是专有软件，依据 [最终用户许可协议](LICENSE) 可免费以社区版使用。本仓库只放产品介绍和版本下载，不公开源代码。"RST"、"Reallysec"、"斯普朗克" 及产品标识为安徽斯普朗克信息技术有限公司的商标。Splunk® 是 Splunk LLC（思科旗下公司）在美国及其他国家/地区的注册商标。RST AI Copilot for Splunk 为第三方应用，与 Splunk LLC 及思科无隶属、赞助或背书关系。
+本仓库的代码以 [GNU AGPL-3.0](LICENSE)（AGPL-3.0-only）授权，并附加许可，允许与 Splunk 软件和 SDK 组合使用，见 [NOTICE](NOTICE)。官方安装包里的企业版模块不是开源软件，适用[商业许可](LICENSE-COMMERCIAL.md)；付费客户也可以据此使用核心部分，不承担 AGPL 义务。第三方组件见安装包内的 THIRD-PARTY-NOTICES。“RST”“Reallysec”“斯普朗克”及产品标识是[商标](TRADEMARKS.md)。
+
+Splunk® 是 Splunk LLC（思科旗下公司）在美国及其他国家/地区的注册商标。RST AI Copilot for Splunk 为第三方应用，与 Splunk LLC 及思科无隶属、赞助或背书关系。
 
 © 安徽斯普朗克信息技术有限公司

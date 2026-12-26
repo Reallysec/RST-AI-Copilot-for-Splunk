@@ -1,0 +1,14 @@
+title = "RST AI Copilot for Splunk"
+
+[extend]
+useDefault = true
+
+# Exact values, not files: a real secret next to them is still reported.
+[[allowlists]]
+description = "Made-up credentials in the masking tests"
+regexTarget = "line"
+regexes = [
+  '''JWT = "eyJhbGciOiJIUzI1NiJ9\.eyJzdWIiOiJqY2hlbiJ9\.c2lnbmF0dXJlLXNpZw"''',
+  '''Authorization: Bearer opaque-access-tok"''',
+  '''"curl (-u |--user=)bob_ops:hunter22 https://x"''',
+]

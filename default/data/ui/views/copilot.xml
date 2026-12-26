@@ -1,0 +1,16 @@
+<form version="1.1"
+      hideEdit="true"
+      hideTitle="true"
+      hideFilters="true"
+      hideFooter="true"
+      isDashboard="false"
+      script="copilot_loader.js">
+  <label>RST AI Copilot for Splunk</label>
+  <row>
+    <panel>
+      <html>
+        <div id="rst-copilot-root"></div>
+      </html>
+    </panel>
+  </row>
+</form>

@@ -52,8 +52,7 @@ body:
     attributes:
       label: Edition
       options:
-        - Community
-        - Professional
+        - Open source
         - Enterprise
         - Trial
     validations:

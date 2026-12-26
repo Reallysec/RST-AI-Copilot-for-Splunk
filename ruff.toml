@@ -1,0 +1,31 @@
+# Deliberately narrow. This is a correctness gate, not a style opinion.
+#
+# `F` (pyflakes) + `E9` (syntax/IO errors) are the rules that only fire on real
+# defects: undefined names, unused imports, dead locals. The repo was carrying a
+# genuine one — `-> requests.Response` in copilot_llm.py referenced a name that
+# existed nowhere at module scope — which byte-compilation and the test suite
+# both missed because `from __future__ import annotations` defers evaluation.
+#
+# Everything else stays OFF on purpose:
+#   RUF001/002/003  — 1000+ hits flagging Chinese full-width punctuation in a
+#                     product whose UI language IS Chinese. Pure noise.
+#   B904/SIM105/... — stylistic; churning them now would bury the real signal
+#                     and rewrite code that reads fine.
+# Widen only when a rule earns its place by catching something.
+
+line-length = 110
+
+exclude = [
+    "bin/lib",            # vendored third-party (agentic stack)
+    "frontend",           # TypeScript, covered by tsc
+    "appserver/static",   # build output
+    "dist",
+]
+
+[lint]
+select = ["F", "E9"]
+
+[lint.per-file-ignores]
+# Shared pytest fixtures imported from another test module: F811 fires on every test
+# parameter that names them. Scoped to this one file so real redefinitions still fail.
+"tests/ee/test_license_2012.py" = ["F811"]

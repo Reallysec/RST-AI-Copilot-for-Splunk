@@ -1,0 +1,85 @@
+msgid ""
+msgstr ""
+"Content-Type: text/plain; charset=UTF-8\n"
+"Language: en_US\n"
+
+msgid "Copilot 用量看板"
+msgstr "Copilot Usage"
+
+msgid "RST AI Copilot 调用量、延迟、拒答率、引擎命中与能力分布（来源 sourcetype=copilot:audit）。"
+msgstr "RST AI Copilot call volume, latency, refusal rate, engine mix and capability distribution (source: sourcetype=copilot:audit)."
+
+msgid "告警分诊"
+msgstr "Alert Triage"
+
+msgid "告警调查"
+msgstr "Alert Investigation"
+
+msgid "字段字典"
+msgstr "Field Dictionary"
+
+msgid "审计"
+msgstr "Audit"
+
+msgid "对话历史"
+msgstr "Conversations"
+
+msgid "工作流"
+msgstr "Workflows"
+
+msgid "平均延迟 (ms)"
+msgstr "Avg latency (ms)"
+
+msgid "延迟分位（按能力）"
+msgstr "Latency percentiles (by capability)"
+
+msgid "拒答率 (%)"
+msgstr "Refusal rate (%)"
+
+msgid "按用户调用量"
+msgstr "Per-user calls"
+
+msgid "数据"
+msgstr "Data"
+
+msgid "日志解读"
+msgstr "Log Explanation"
+
+msgid "时间范围"
+msgstr "Time range"
+
+msgid "查询"
+msgstr "Query"
+
+msgid "检测规则"
+msgstr "Detection Rules"
+
+msgid "模型管理"
+msgstr "Model Management"
+
+msgid "用量看板"
+msgstr "Usage"
+
+msgid "知识库"
+msgstr "Knowledge Base"
+
+msgid "管理"
+msgstr "Administration"
+
+msgid "能力分布"
+msgstr "Capability distribution"
+
+msgid "自动分诊"
+msgstr "Auto-Triage"
+
+msgid "许可证"
+msgstr "License"
+
+msgid "调用总数"
+msgstr "Total calls"
+
+msgid "调用量趋势（按引擎）"
+msgstr "Call volume trend (by engine)"
+
+msgid "运营"
+msgstr "Operations"

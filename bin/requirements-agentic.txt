@@ -1,0 +1,27 @@
+# Agentic stack for the splunklib.ai path. Installed into bin/lib/ on the
+# target Splunk host by scripts/vendor_agentic.sh (NOT committed — these are
+# platform-specific cp313 manylinux wheels). When absent, the app falls back
+# to the requests-based LLM client and still works.
+#
+# Requires Splunk 10.2+ (Python 3.13).
+#
+# This is the INPUT. Release builds install the hash-locked
+# scripts/requirements-agentic-lock.txt compiled from it. Change a pin here,
+# then re-lock on Linux/cp313 (a Windows resolve drags in pywin32), from the
+# repo root:
+#   docker run --rm -v "$PWD:/work" -w /work python:3.13-slim sh -c \
+#     "pip install -q pip-tools==7.6.1 && pip-compile --generate-hashes \
+#      --allow-unsafe --strip-extras --no-emit-index-url \
+#      -o scripts/requirements-agentic-lock.txt bin/requirements-agentic.txt"
+# Existing pins are kept while they satisfy this file; add --upgrade (or
+# --upgrade-package NAME) to move them.
+#
+# splunk-sdk 3.x on PyPI ships splunklib.ai; its `ai` extra brings the floors
+# (httpx==0.28.1, langchain, mcp with streamable_http_client, pydantic).
+splunk-sdk[ai]==3.0.1
+langchain>=1.2.18
+langgraph
+langchain-openai
+mcp>=1.27.1
+httpx==0.28.1
+pydantic>=2.13.4

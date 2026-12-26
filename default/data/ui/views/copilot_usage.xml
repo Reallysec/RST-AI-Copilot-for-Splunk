@@ -1,0 +1,102 @@
+<dashboard version="1.1" theme="dark">
+  <label>Copilot 用量看板</label>
+  <description>RST AI Copilot 调用量、延迟、拒答率、引擎命中与能力分布（来源 sourcetype=copilot:audit）。</description>
+
+  <fieldset submitButton="false">
+    <input type="time" token="tr">
+      <label>时间范围</label>
+      <default>
+        <earliest>-7d@d</earliest>
+        <latest>now</latest>
+      </default>
+    </input>
+  </fieldset>
+
+  <row>
+    <panel>
+      <title>调用总数</title>
+      <single>
+        <search>
+          <query>index=_internal sourcetype=copilot:audit operation!=preview | stats count</query>
+          <earliest>$tr.earliest$</earliest>
+          <latest>$tr.latest$</latest>
+        </search>
+        <option name="colorBy">value</option>
+      </single>
+    </panel>
+    <panel>
+      <title>平均延迟 (ms)</title>
+      <single>
+        <search>
+          <query>index=_internal sourcetype=copilot:audit | stats avg(latency_ms) as a | eval a=round(a)</query>
+          <earliest>$tr.earliest$</earliest>
+          <latest>$tr.latest$</latest>
+        </search>
+        <option name="unit">ms</option>
+      </single>
+    </panel>
+    <panel>
+      <title>拒答率 (%)</title>
+      <single>
+        <search>
+          <query>index=_internal sourcetype=copilot:audit | stats count as total count(eval(refused="true")) as refused | eval pct=round(refused/total*100,1) | fields pct</query>
+          <earliest>$tr.earliest$</earliest>
+          <latest>$tr.latest$</latest>
+        </search>
+        <option name="rangeColors">["0x53a051","0xf8be34","0xdc4e41"]</option>
+        <option name="rangeValues">[5,20]</option>
+        <option name="useColors">1</option>
+      </single>
+    </panel>
+  </row>
+
+  <row>
+    <panel>
+      <title>调用量趋势（按引擎）</title>
+      <chart>
+        <search>
+          <query>index=_internal sourcetype=copilot:audit | timechart span=1d count by engine</query>
+          <earliest>$tr.earliest$</earliest>
+          <latest>$tr.latest$</latest>
+        </search>
+        <option name="charting.chart">column</option>
+        <option name="charting.chart.stackMode">stacked</option>
+        <option name="charting.legend.placement">bottom</option>
+      </chart>
+    </panel>
+    <panel>
+      <title>能力分布</title>
+      <chart>
+        <search>
+          <query>index=_internal sourcetype=copilot:audit | stats count by operation | sort - count</query>
+          <earliest>$tr.earliest$</earliest>
+          <latest>$tr.latest$</latest>
+        </search>
+        <option name="charting.chart">pie</option>
+      </chart>
+    </panel>
+  </row>
+
+  <row>
+    <panel>
+      <title>延迟分位（按能力）</title>
+      <table>
+        <search>
+          <query>index=_internal sourcetype=copilot:audit | stats count p50(latency_ms) as p50 p95(latency_ms) as p95 by operation | sort - count</query>
+          <earliest>$tr.earliest$</earliest>
+          <latest>$tr.latest$</latest>
+        </search>
+      </table>
+    </panel>
+    <panel>
+      <title>按用户调用量</title>
+      <table>
+        <search>
+          <query>index=_internal sourcetype=copilot:audit | stats count as calls avg(latency_ms) as avg_ms by user | eval avg_ms=round(avg_ms) | sort - calls</query>
+          <earliest>$tr.earliest$</earliest>
+          <latest>$tr.latest$</latest>
+        </search>
+      </table>
+    </panel>
+  </row>
+</dashboard>

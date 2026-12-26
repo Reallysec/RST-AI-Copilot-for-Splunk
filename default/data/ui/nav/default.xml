@@ -1,0 +1,30 @@
+<nav>
+  <!-- Splunk 侧的 App 菜单，只在 Splunk 启动器 / 应用切换里露出；App 内的导航由
+       SPA 自己的侧栏承担（与 Elastic AI Copilot 同构：安全运营 / 基础数据 / 管理）。
+       条目和 hash 路由与 frontend/src/components/shell/data.tsx 保持一致。 -->
+  <view name="copilot" label="智能查询" default="true" />
+  <collection label="安全运营">
+    <a href="/app/rst_splunk_ai_copilot/copilot#/posture">安全态势</a>
+    <a href="/app/rst_splunk_ai_copilot/copilot#/alerts">实时告警</a>
+    <a href="/app/rst_splunk_ai_copilot/copilot#/reports">运营报告</a>
+    <a href="/app/rst_splunk_ai_copilot/copilot#/analysis">分析记录</a>
+    <a href="/app/rst_splunk_ai_copilot/copilot#/triage">批量分诊</a>
+    <a href="/app/rst_splunk_ai_copilot/copilot#/detection-rules">检测规则</a>
+  </collection>
+  <collection label="基础数据">
+    <a href="/app/rst_splunk_ai_copilot/copilot#/field-dictionary">字段字典</a>
+    <a href="/app/rst_splunk_ai_copilot/copilot#/knowledge-base">处置手册</a>
+    <a href="/app/rst_splunk_ai_copilot/copilot#/asset-identity">资产台账</a>
+    <a href="/app/rst_splunk_ai_copilot/copilot#/baseline">基线巡检</a>
+    <a href="/app/rst_splunk_ai_copilot/copilot#/onboard">数据接入</a>
+  </collection>
+  <collection label="管理">
+    <a href="/app/rst_splunk_ai_copilot/copilot#/platform">平台健康</a>
+    <a href="/app/rst_splunk_ai_copilot/copilot#/audit">调用审计</a>
+    <a href="/app/rst_splunk_ai_copilot/copilot#/notify">对外通道</a>
+    <a href="/app/rst_splunk_ai_copilot/copilot#/settings">系统设置</a>
+    <a href="/app/rst_splunk_ai_copilot/copilot#/ai-settings">AI 配置</a>
+    <a href="/app/rst_splunk_ai_copilot/copilot#/license">产品激活</a>
+    <view name="copilot_usage" label="用量看板" />
+  </collection>
+</nav>

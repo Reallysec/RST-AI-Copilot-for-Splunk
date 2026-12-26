@@ -1,0 +1,20 @@
+[]
+access = read : [ * ], write : [ admin, sc_admin ]
+export = system
+
+[views]
+access = read : [ * ], write : [ admin, sc_admin ]
+export = system
+
+[nav/default]
+access = read : [ * ], write : [ admin, sc_admin ]
+export = system
+
+# KV collections are reached only through the app's REST handlers, which
+# authorize the caller and then use the system key (bin/copilot_syskey.py).
+# Direct /storage/collections access is admin-only: read [*] let any Splunk
+# user read every analyst's data, and write [*] on copilot_kb let them inject
+# text into everyone's prompts.
+[collections]
+access = read : [ admin, sc_admin ], write : [ admin, sc_admin ]
+export = none

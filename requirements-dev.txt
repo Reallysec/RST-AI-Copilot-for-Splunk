@@ -1,0 +1,6 @@
+# Dev/CI-only deps for the off-Splunk unit tests (tests/). These are NOT shipped
+# in the .spl — the app's runtime deps live in bin/lib (see vendor_agentic.*).
+pytest>=8
+requests>=2.31
+cryptography>=42  # test_license_sec_cc1 mints RSA-PSS tokens; dev-only, not shipped
+ruff>=0.13     # narrow correctness lint (F+E9); config in ruff.toml

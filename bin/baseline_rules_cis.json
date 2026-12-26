@@ -1,0 +1,113 @@
+[
+  {
+    "rule_id": "CIS-L-2.2.1-telnet",
+    "title": "Telnet 服务未监听 (23/tcp)",
+    "category": "network_services",
+    "platform": "linux",
+    "severity": "high",
+    "judge": { "operator": "expect_empty", "field": "dest_port" },
+    "collect": {
+      "query": "| tstats latest(Ports.dest_port) as dest_port from datamodel=Endpoint.Ports where Ports.transport=tcp Ports.dest_port=23 by Ports.dest | rename Ports.dest as dest",
+      "coverage_query": "| tstats count from datamodel=Endpoint.Ports by Ports.dest | rename Ports.dest as dest",
+      "query_name": "CIS-L-2.2.1-telnet"
+    },
+    "standard_refs": ["CIS Distribution Independent Linux 2.2.1"],
+    "remediation_template": "停用并卸载 telnet-server（systemctl disable --now telnet.socket；移除 telnet-server 包）。改用 SSH。",
+    "enabled": true
+  },
+  {
+    "rule_id": "CIS-L-2.2.2-rsh-rlogin",
+    "title": "rsh/rlogin 服务未监听 (513-514/tcp)",
+    "category": "network_services",
+    "platform": "linux",
+    "severity": "high",
+    "judge": { "operator": "expect_empty", "field": "dest_port" },
+    "collect": {
+      "query": "| tstats latest(Ports.dest_port) as dest_port from datamodel=Endpoint.Ports where Ports.transport=tcp (Ports.dest_port=513 OR Ports.dest_port=514) by Ports.dest | rename Ports.dest as dest",
+      "coverage_query": "| tstats count from datamodel=Endpoint.Ports by Ports.dest | rename Ports.dest as dest",
+      "query_name": "CIS-L-2.2.2-rsh-rlogin"
+    },
+    "standard_refs": ["CIS Distribution Independent Linux 2.2.2", "CIS Distribution Independent Linux 2.2.3"],
+    "remediation_template": "停用并移除 rsh/rlogin 服务（rsh.socket、rlogin.socket）。明文协议，禁用。",
+    "enabled": true
+  },
+  {
+    "rule_id": "CIS-L-2.2.4-ftp",
+    "title": "FTP 服务未监听 (21/tcp)",
+    "category": "network_services",
+    "platform": "linux",
+    "severity": "medium",
+    "judge": { "operator": "expect_empty", "field": "dest_port" },
+    "collect": {
+      "query": "| tstats latest(Ports.dest_port) as dest_port from datamodel=Endpoint.Ports where Ports.transport=tcp Ports.dest_port=21 by Ports.dest | rename Ports.dest as dest",
+      "coverage_query": "| tstats count from datamodel=Endpoint.Ports by Ports.dest | rename Ports.dest as dest",
+      "query_name": "CIS-L-2.2.4-ftp"
+    },
+    "standard_refs": ["CIS Distribution Independent Linux 2.2.4"],
+    "remediation_template": "若非业务必需，停用 FTP 服务（vsftpd 等）。需传输改用 SFTP/FTPS。",
+    "enabled": true
+  },
+  {
+    "rule_id": "CIS-L-4.1.1-auditd",
+    "title": "auditd 审计服务运行中",
+    "category": "logging_auditing",
+    "platform": "linux",
+    "severity": "high",
+    "judge": { "operator": "expect_nonempty", "field": "status" },
+    "collect": {
+      "query": "| tstats latest(Services.status) as status from datamodel=Endpoint.Services where Services.service_name=auditd Services.status=running by Services.dest | rename Services.dest as dest",
+      "coverage_query": "| tstats count from datamodel=Endpoint.Services by Services.dest | rename Services.dest as dest",
+      "query_name": "CIS-L-4.1.1-auditd"
+    },
+    "standard_refs": ["CIS Distribution Independent Linux 4.1.1.1"],
+    "remediation_template": "安装并启用 auditd：systemctl enable --now auditd。无该服务上报的主机视为不合规。",
+    "enabled": true
+  },
+  {
+    "rule_id": "CIS-W-9.1-firewall",
+    "title": "Windows Defender 防火墙服务运行中 (MpsSvc)",
+    "category": "host_firewall",
+    "platform": "windows",
+    "severity": "high",
+    "judge": { "operator": "expect_nonempty", "field": "status" },
+    "collect": {
+      "query": "| tstats latest(Services.status) as status from datamodel=Endpoint.Services where Services.service_name=MpsSvc Services.status=running by Services.dest | rename Services.dest as dest",
+      "coverage_query": "| tstats count from datamodel=Endpoint.Services by Services.dest | rename Services.dest as dest",
+      "query_name": "CIS-W-9.1-firewall"
+    },
+    "standard_refs": ["CIS Microsoft Windows 9.1"],
+    "remediation_template": "启动并设为自动启动 Windows Defender Firewall（MpsSvc）服务。",
+    "enabled": true
+  },
+  {
+    "rule_id": "CIS-W-telnet-disabled",
+    "title": "Windows Telnet 服务未运行 (TlntSvc)",
+    "category": "network_services",
+    "platform": "windows",
+    "severity": "high",
+    "judge": { "operator": "expect_empty", "field": "status" },
+    "collect": {
+      "query": "| tstats latest(Services.status) as status from datamodel=Endpoint.Services where Services.service_name=TlntSvc Services.status=running by Services.dest | rename Services.dest as dest",
+      "coverage_query": "| tstats count from datamodel=Endpoint.Services by Services.dest | rename Services.dest as dest",
+      "query_name": "CIS-W-telnet-disabled"
+    },
+    "standard_refs": ["CIS Microsoft Windows 18.9.x"],
+    "remediation_template": "禁用并停止 Telnet 服务（TlntSvc）。明文协议。",
+    "enabled": true
+  },
+  {
+    "rule_id": "HB-SYS-001-os-eol",
+    "title": "操作系统未到 EOL",
+    "category": "patch_lifecycle",
+    "platform": "linux",
+    "severity": "critical",
+    "judge": { "operator": "eol", "field": "version" },
+    "collect": {
+      "query": "| tstats latest(All_Inventory.OS.os) as name latest(All_Inventory.version) as version from datamodel=Compute_Inventory.All_Inventory where nodename=All_Inventory.OS by All_Inventory.dest | rename All_Inventory.dest as dest",
+      "query_name": "HB-SYS-001-os-eol"
+    },
+    "standard_refs": ["endoflife.date"],
+    "remediation_template": "OS 已到/临近 EOL：制定升级到受支持版本的计划。EOL 判定查本地 copilot_eol_catalog（需 eol_sync 同步）。",
+    "enabled": true
+  }
+]

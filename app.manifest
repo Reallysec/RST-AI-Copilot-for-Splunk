@@ -1,0 +1,52 @@
+{
+  "schemaVersion": "2.0.0",
+  "info": {
+    "title": "RST AI Copilot for Splunk",
+    "id": {
+      "group": null,
+      "name": "rst_splunk_ai_copilot",
+      "version": "2.1.0"
+    },
+    "author": [
+      {
+        "name": "Reallysec",
+        "email": "support@reallysec.com",
+        "company": "Anhui Reallysec Information Technology Ltd."
+      }
+    ],
+    "releaseDate": "2026-12-27",
+    "description": "Agentic AI copilot for Splunk. NL→SPL generation, AI log explain, batch alert triage, alert investigation (timeline + attack chain + MITRE), and a field dictionary that reads index/sourcetype/field metadata. Powered by the official splunklib.ai Agent framework.",
+    "classification": {
+      "intendedAudience": "Enterprise security teams, SOC analysts, IT operations teams, Splunk administrators",
+      "categories": ["Artificial Intelligence", "Security", "IT Operations"],
+      "developmentStatus": "Production/Stable"
+    },
+    "commonInformationModels": null,
+    "license": {
+      "name": "AGPL-3.0-only (open source core); RST AI Copilot for Splunk Commercial License Agreement (Enterprise modules)",
+      "text": "LICENSE",
+      "uri": "https://github.com/Reallysec/RST-AI-Copilot-for-Splunk/blob/main/LICENSE"
+    },
+    "privacyPolicy": {
+      "name": "Privacy Policy",
+      "text": "docs/PRIVACY.md",
+      "uri": "https://reallysec.com/en/privacy-policy"
+    },
+    "releaseNotes": {
+      "name": "Release Notes",
+      "text": "docs/RELEASE-NOTES.md",
+      "uri": "https://github.com/Reallysec/RST-AI-Copilot-for-Splunk/releases"
+    }
+  },
+  "dependencies": null,
+  "tasks": null,
+  "inputGroups": null,
+  "incompatibleApps": null,
+  "supportedDeployments": ["_standalone", "_distributed", "_search_head_clustering"],
+  "targetWorkloads": ["_search_heads"],
+  "platformRequirements": {
+    "splunk": {
+      "Enterprise": "*"
+    }
+  }
+}
