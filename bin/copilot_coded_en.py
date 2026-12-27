@@ -199,6 +199,7 @@ MESSAGES_EN: dict[str, str] = {
     'license_reason_no_fingerprint': 'the hardware fingerprint of this host cannot be read, so the offline license cannot be verified',
     'license_reason_unavailable': 'license verification is temporarily unavailable. Try again later',
     'license_reason_unknown': 'unknown reason',
+    'license_reason_not_replaced': 'the license server did not activate this license ({error}). The installed license was not changed',
     'license_reason_sdk_import_failed': 'the license SDK failed to load ({error})',
     'internal_error_logged': 'Internal server error (details are in splunkd.log).',
 }

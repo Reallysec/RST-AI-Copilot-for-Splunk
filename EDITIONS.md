@@ -44,6 +44,10 @@ source core only.
 **Beta:** ticketing and the Slack / Teams channels have so far been verified only against
 local stub endpoints, not against real ServiceNow, Jira, Slack or Teams.
 
+An Enterprise license bought online activates one search head. For a search head cluster,
+contact sales with the member count before you buy: the price is the same, and the license
+is issued for every member.
+
 A 14-day trial unlocks every Enterprise feature on one search head:
 [reallysec.com](https://reallysec.com/en/products/splunk-ai-copilot/trial).
 

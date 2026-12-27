@@ -9,16 +9,24 @@ import { useLang, useT } from '@/lib/i18n'
 import { noteText, splitPrecautions, type ReleaseNote } from '@/lib/release-notes'
 import { settingsCopy } from '@/locales/settings'
 
-/** 若干版本的更新说明，新的在前；各版的「升级前请注意」合并在最上面。 */
-export function ReleaseNotes({ notes }: { notes: ReleaseNote[] }) {
+/**
+ * 若干版本的更新说明，新的在前；各版的「升级前请注意」合并在最上面。
+ * 更新后提示和更新记录里已经升级完了，传 `precautions={false}` 不再显示这一段；
+ * 这时只有这一段的版本也不显示，免得只剩一个空标题；全都只有这一段时什么也不画
+ * （说明是取到了的，不能说没取到）。
+ */
+export function ReleaseNotes({ notes, precautions = true }: { notes: ReleaseNote[]; precautions?: boolean }) {
   const t = useT(settingsCopy)
   const lang = useLang()
-  if (notes.length === 0) return <p className="text-sm text-muted-foreground">{t('notesMissing')}</p>
+  const shown = notes
+    .map((n) => ({ n, body: splitPrecautions(noteText(n, lang)).body }))
+    .filter((v) => precautions || v.body)
+  if (shown.length === 0 && notes.length > 0) return null
+  if (shown.length === 0) return <p className="text-sm text-muted-foreground">{t('notesMissing')}</p>
   return (
     <div className="flex min-w-0 flex-col gap-4">
-      <Precautions notes={notes} />
-      {notes.map((n) => {
-        const { body } = splitPrecautions(noteText(n, lang))
+      {precautions && <Precautions notes={notes} />}
+      {shown.map(({ n, body }) => {
         return (
           <div key={n.version} className="min-w-0">
             <p className="flex items-baseline gap-2 text-sm font-medium tabular-nums">

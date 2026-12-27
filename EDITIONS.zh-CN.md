@@ -41,6 +41,9 @@ RST AI Copilot for Splunk 采用开放核心模式。**开源版**免费，以 [
 **Beta：** 工单和 Slack / Teams 通道目前只在本地模拟端点上验证过，尚未在真实的 ServiceNow、Jira、
 Slack 或 Teams 上验证。
 
+在线购买的企业版许可证可激活一个搜索头。用于搜索头集群时，请在购买前把成员数告诉销售：价格相同，许可证按
+成员数签发。
+
 14 天试用可在一个搜索头上解锁全部企业版功能：[reallysec.com](https://reallysec.com/products/splunk-ai-copilot/trial)。
 
 ## 开源承诺

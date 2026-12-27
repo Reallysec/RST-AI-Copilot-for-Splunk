@@ -16,6 +16,19 @@ heading. A tag build fails when version or releaseDate do not match. -->
 
 ---
 
+## 2.1.1 — 2026-12-27
+
+### Fixes
+
+- Activating a different license no longer removes the installed one when the license
+  server refuses the new license or cannot be reached. The installed license keeps working
+  and the page shows the reason.
+- Once a license is revoked, using an Enterprise feature opens the license prompt. The
+  features were already blocked, but the interface still showed them as available.
+- The settings page shows the saved choice for certificate verification in audit forwarding.
+- "Before you upgrade" no longer appears in the update notice and the update history once
+  the upgrade is done.
+
 ## 2.1.0 — 2026-12-27
 
 ### Before you upgrade

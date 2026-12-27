@@ -127,7 +127,7 @@ The official packages already contain the encrypted Enterprise modules, locked. 
 | Component | Supported |
 |---|---|
 | Splunk | Splunk Enterprise 10.0–10.5. The agentic engine needs 10.2+ with Python 3.13; below that a fully functional `requests` engine is used automatically. Tested on Splunk Enterprise 10.4.1, Python 3.13, RHEL 8 |
-| Platform | The `selfcontained` package is Linux x86_64 only (bundles x86_64 native libraries); on Windows or ARM (aarch64), and for Splunkbase, use the `fallback` package |
+| Platform | The `selfcontained` package is Linux x86_64 only (bundles x86_64 native libraries); on Windows or ARM (aarch64), use the `fallback` or `splunkbase` package |
 | Splunk Free | Open source features only. Enterprise features do not work: Splunk Free has no login, so scheduled jobs get no session key and the license heartbeat, scheduled reports and notifications never run |
 | LLM endpoint | Volcengine Ark, any OpenAI-compatible API, self-hosted vLLM / Ollama |
 | Install | Search head with the `admin_all_objects` capability |

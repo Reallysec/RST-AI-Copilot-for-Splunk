@@ -36,3 +36,13 @@ def test_admin_reads_system_settings(monkeypatch):
     h, calls = _handler(monkeypatch, {copilot_base.CAP_USE, copilot_base.CAP_ADMIN})
     h.handleList({})
     assert calls == [None]
+
+
+@pytest.mark.parametrize("stored, wire", [("1", "true"), ("0", "false"), ("true", "true"), ("", "")])
+def test_tls_verify_reads_back_as_the_settings_page_writes_it(stored, wire):
+    """conf REST returns a stored true/false as 1/0; no option was selected and
+    writing the value back was refused."""
+    import copilot_system_settings as S
+    got = S.render({"audit.tls_verify": stored})["audit.tls_verify"]
+    assert got == wire
+    assert S.validate({"audit.tls_verify": got}) == {"audit.tls_verify": wire}

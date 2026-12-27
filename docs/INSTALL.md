@@ -139,7 +139,9 @@ so members no longer overwrite each other. A license is still bound to a host
 fingerprint, so how you license the cluster depends on the mode:
 
 **Online (recommended).** One Enterprise license whose node limit (`max_nodes`)
-covers every member; Enterprise is unlimited. Install it once, on any member.
+covers every member. An Enterprise license covers one node by default: tell sales
+the member count before you buy, and the license is issued for that many nodes at
+the same price. Install it once, on any member.
 The key replicates, and each member then activates with the license server as
 its own node, with its own fingerprint, within one tick (about 5 minutes). Each
 member must reach `license.reallysec.com`. The license server shows one node
@@ -189,7 +191,7 @@ Other notes:
 - Before 2.0.11 all members of an online cluster counted as one node. Now each
   member is a node, and members beyond the license's `max_nodes` are refused
   and lock once their offline grace runs out, which can be right after the
-  upgrade. Check `max_nodes` against the member count, or move to Enterprise,
+  upgrade. Check `max_nodes` against the member count, and ask sales to raise it,
   before upgrading.
 
 ### 4.2 Running Splunk in Docker

@@ -236,6 +236,7 @@ MESSAGES: dict[str, str] = {
     "license_reason_no_fingerprint": "读不到本机硬件指纹，无法校验离线许可",
     "license_reason_unavailable": "许可校验暂时不可用，请稍后重试",
     "license_reason_unknown": "原因未知",
+    "license_reason_not_replaced": "许可服务器没有激活这份许可（{error}）。原来的许可没有改动",
     "license_reason_sdk_import_failed": "许可 SDK 加载失败（{error}）",
     # ── 通用兜底 ──
     "internal_error_logged": "服务器内部错误（详见 splunkd 日志）",

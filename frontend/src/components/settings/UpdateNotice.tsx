@@ -58,7 +58,7 @@ export function UpdateNotice() {
           <DialogDescription>{t('noticeDesc')}</DialogDescription>
         </DialogHeader>
         <div tabIndex={0} role="region" aria-label={t('notesTitle')} className="min-h-0 flex-1 overflow-y-auto pr-1">
-          <ReleaseNotes notes={notice.notes} />
+          <ReleaseNotes notes={notice.notes} precautions={false} />
         </div>
         <DialogFooter>
           <Button ref={ok} className="rounded-full" onClick={() => void acknowledge(notice.to)}>{t('noticeOk')}</Button>

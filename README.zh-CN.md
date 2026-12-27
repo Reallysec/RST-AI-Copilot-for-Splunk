@@ -127,7 +127,7 @@ $SPLUNK_HOME/bin/splunk restart
 | 组件 | 支持范围 |
 |---|---|
 | Splunk | Splunk Enterprise 10.0–10.5。agentic 引擎需 10.2+ 且 Python 3.13；低于此版本自动使用功能完整的 `requests` 引擎。实测环境：Splunk Enterprise 10.4.1、Python 3.13、RHEL 8 |
-| 平台 | `selfcontained` 安装包只支持 Linux x86_64（内含 x86_64 原生库）；Windows 或 ARM（aarch64）以及 Splunkbase 请用 `fallback` 安装包 |
+| 平台 | `selfcontained` 安装包只支持 Linux x86_64（内含 x86_64 原生库）；Windows 或 ARM（aarch64）请用 `fallback` 或 `splunkbase` 安装包 |
 | Splunk Free | 只能用开源版功能。企业版功能不可用：Splunk Free 没有登录，定时任务拿不到会话 key，许可心跳、定时报表和通知都不会运行 |
 | 大模型端点 | 火山方舟、任意 OpenAI 兼容 API、自建 vLLM / Ollama |
 | 安装 | 具备 `admin_all_objects` 权限的搜索头 |

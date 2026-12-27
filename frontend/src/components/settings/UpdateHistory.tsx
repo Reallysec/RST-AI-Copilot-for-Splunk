@@ -50,7 +50,7 @@ export function UpdateHistory() {
         {err && <p role="alert" className="p-4 text-sm text-destructive">{err}</p>}
         {!h && !err && <p className="p-4 text-sm text-muted-foreground">…</p>}
         {h?.records.map((r, i) => <RecordRow key={`${r.at}-${r.to}`} record={r} latest={i === 0} />)}
-        {h && h.records.length === 0 && <div className="p-4"><ReleaseNotes notes={h.recent} /></div>}
+        {h && h.records.length === 0 && <div className="p-4"><ReleaseNotes notes={h.recent} precautions={false} /></div>}
       </div>
     </SettingsCard>
   )
@@ -85,7 +85,8 @@ function RecordRow({ record: r, latest }: { record: UpdateRecord; latest: boolea
         {latest && r.result !== 'success' && (
           <p className="text-sm">{t('historyStill', { version: r.result === 'failed' ? r.from : r.to })}</p>
         )}
-        {r.result !== 'rolled_back' && <ReleaseNotes notes={r.notes} />}
+        {/* 「升级前请注意」只在最新一条失败、还停在原版本时有用：再升级时还要照做。 */}
+        {r.result !== 'rolled_back' && <ReleaseNotes notes={r.notes} precautions={latest && r.result === 'failed'} />}
       </CollapsibleContent>
     </Collapsible>
   )

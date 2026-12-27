@@ -73,6 +73,10 @@ def render(raw: dict) -> dict:
     for k in (*KEYS, *STORED_SECRETS):
         v = str(raw.get(k) or "")
         out[k] = sentinel(v) if k in STORED_SECRETS and v else v
+    # splunkd's conf REST returns a stored true/false as 1/0; the wire (and
+    # validate) speak true/false.
+    tls = out["audit.tls_verify"].lower()
+    out["audit.tls_verify"] = {"1": "true", "0": "false"}.get(tls, tls)
     return out
 
 
@@ -306,6 +310,8 @@ def demo():
         r = render({"index_whitelist": "a,b", "audit.webhook_headers": "Authorization:Bearer x"})
         assert r["index_whitelist"] == "a,b" and r["audit.webhook_headers"] == "<set · 22 chars>"
         assert r["masking_mode"] == ""
+        assert [render({"audit.tls_verify": v})["audit.tls_verify"] for v in ("1", "0", "", "false")] \
+            == ["true", "false", "", "false"]
         # sentinel is dropped, not written; whitelist normalized
         c = validate({"audit.webhook_headers": "<set · 22 chars>", "index_whitelist": " a ; b,,c "})
         assert c == {"index_whitelist": "a,b,c"}, c
