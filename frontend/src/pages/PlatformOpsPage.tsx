@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // SPDX-FileCopyrightText: 2026 Anhui Reallysec Information Technology Ltd.
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { HugeiconsIcon } from '@hugeicons/react'
 import {
-  CheckmarkCircle02Icon, HelpCircleIcon, Loading03Icon, RefreshCwIcon,
+  ArrowRight01Icon, CheckmarkCircle02Icon, HelpCircleIcon, Loading03Icon, RefreshCwIcon,
   SparklesIcon, TriangleAlertIcon,
 } from '@hugeicons/core-free-icons'
 
@@ -13,18 +13,22 @@ import {
   type PlatformInterpretation,
   type PlatformReport,
 } from '@/lib/api'
+import { TraceSection } from '@/components/InvestigationDialog'
 import { HintTip } from '@/components/hint-tip'
 import { useT } from '@/lib/i18n'
 import { cn } from '@/lib/utils'
 import { stripOrdinal } from '@/lib/ordinal'
+import { checkRowTarget } from '@/lib/troubleshootTarget'
 import { platformCopy } from '@/locales/platform'
 import { MetricGrid, type MetricCardData } from '@/components/shared/metric-grid'
 import { CheckGroups } from '@/components/platform/CheckGroups'
 import { SearchPerf } from '@/components/platform/SearchPerf'
+import { TroubleshootButton, TroubleshootPanel } from '@/components/platform/Troubleshoot'
 import { Alert, AlertDescription } from '@/components/reui/alert'
 import { Frame, FrameHeader, FramePanel, FrameTitle } from '@/components/reui/frame'
 import { PageHeader } from '@/components/shell/page-header'
 import { Button } from '@/components/ui/button'
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 
 /*
@@ -55,31 +59,40 @@ export function PlatformOpsPage() {
   const [explaining, setExplaining] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [readError, setReadError] = useState<string | null>(null)
-  const [tab, setTab] = useState<'checkup' | 'perf'>('checkup')
+  const [tab, setTab] = useState<'checkup' | 'perf' | 'troubleshoot'>('checkup')
 
-  const explain = useCallback(async () => {
+  // 切语言会重新拉一遍；只认最近一次 load 之后的结果，旧语言的迟到响应丢掉。
+  const seq = useRef(0)
+
+  const explain = useCallback(async (deep = false) => {
+    const mine = seq.current
     setExplaining(true)
     setReadError(null)
     try {
-      const r = await api.platformInterpret()
+      const r = await api.platformInterpret(deep)
+      if (mine !== seq.current) return
       setReport(r.report)
       setReading(r.interpretation)
     } catch (e) {
+      if (mine !== seq.current) return
       const err = e as ApiError
       if (!err?.upgradeNeeded)
         setReadError((err?.category === 'timeout' && err.friendly) || err?.message || t('errInterpret'))
     } finally {
-      setExplaining(false)
+      if (mine === seq.current) setExplaining(false)
     }
   }, [t])
 
   const load = useCallback(async () => {
+    const mine = ++seq.current
     setLoading(true)
+    setExplaining(false)
     setError(null)
     setReading(null)
     setReadError(null)
     try {
       const r = await api.platformCheckup()
+      if (mine !== seq.current) return
       setReport(r)
       // 有真异常时不等用户点。健康的实例不烧 token，坏掉的实例不该还要多点一下
       // 才看得到该先做什么。版本里没有解读就不自动跑 —— 进页就弹升级框太吵，
@@ -87,9 +100,9 @@ export function PlatformOpsPage() {
       // 整页在 FeatureGate 后面，能走到这里就是许可含这项。
       if (r.verdict === 'fail') void explain()
     } catch (e) {
-      setError((e as ApiError)?.message ?? t('errCheckup'))
+      if (mine === seq.current) setError((e as ApiError)?.message ?? t('errCheckup'))
     } finally {
-      setLoading(false)
+      if (mine === seq.current) setLoading(false)
     }
   }, [explain, t])
 
@@ -143,7 +156,7 @@ export function PlatformOpsPage() {
     <div className="@container flex w-full flex-col gap-5">
       <PageHeader
         title={t('title')}
-        actions={tab === 'perf' ? undefined : (
+        actions={tab !== 'checkup' ? undefined : (
           <div className="flex items-center gap-2">
             {report && report.verdict !== 'ok' && !reading && (
               <Button variant="outline" onClick={() => void explain()} disabled={explaining}>
@@ -167,13 +180,17 @@ export function PlatformOpsPage() {
         )}
       />
 
-      <Tabs value={tab} onValueChange={(v) => setTab(v as 'checkup' | 'perf')} className="flex-col gap-5">
+      <Tabs value={tab} onValueChange={(v) => setTab(v as 'checkup' | 'perf' | 'troubleshoot')} className="flex-col gap-5">
         <TabsList>
           <TabsTrigger value="checkup">{t('tabCheckup')}</TabsTrigger>
           <TabsTrigger value="perf">{t('tabPerf')}</TabsTrigger>
+          <TabsTrigger value="troubleshoot">{t('tabTroubleshoot')}</TabsTrigger>
         </TabsList>
         <TabsContent value="perf">
           <SearchPerf />
+        </TabsContent>
+        <TabsContent value="troubleshoot">
+          <TroubleshootPanel />
         </TabsContent>
         <TabsContent value="checkup" className="flex flex-col gap-5">
 
@@ -197,12 +214,18 @@ export function PlatformOpsPage() {
 
           {(reading || explaining || readError) && (
             <section aria-label={t('secAiRead')}>
-              <ReadingCard reading={reading} busy={explaining} error={readError} />
+              <ReadingCard reading={reading} busy={explaining} error={readError} onDig={() => void explain(true)} />
             </section>
           )}
 
           <section aria-label={t('secChecks')}>
-            <CheckGroups checks={report.checks} />
+            <CheckGroups
+              checks={report.checks}
+              rowAction={(id, key, row) => {
+                const target = checkRowTarget(id, key, row)
+                return target && <TroubleshootButton target={target} />
+              }}
+            />
           </section>
         </>
       )}
@@ -225,15 +248,17 @@ function ReadingCard({
   reading,
   busy,
   error,
+  onDig,
 }: {
   reading: PlatformInterpretation | null
   busy: boolean
   error: string | null
+  onDig: () => void
 }) {
   const t = useT(platformCopy)
   return (
-    <Frame spacing="sm">
-      <FrameHeader>
+    <Frame spacing="sm" aria-busy={busy || undefined}>
+      <FrameHeader className="flex-row items-center justify-between gap-2">
         <FrameTitle className="flex items-center gap-2 text-xs">
           <HugeiconsIcon icon={SparklesIcon} strokeWidth={2} className="size-3.5" />
           {t('aiRead')}
@@ -246,6 +271,12 @@ function ReadingCard({
             <HintTip text={t('aiDegraded')} />
           )}
         </FrameTitle>
+        {reading?.can_dig && (
+          <Button variant="outline" size="sm" onClick={onDig} disabled={busy}>
+            {busy && <HugeiconsIcon icon={Loading03Icon} strokeWidth={2} className="size-3.5 animate-spin" />}
+            {busy ? t('aiDigging') : t('aiDig')}
+          </Button>
+        )}
       </FrameHeader>
       <FramePanel className="flex flex-col gap-3">
         {busy && !reading && (
@@ -280,6 +311,17 @@ function ReadingCard({
                   </li>
                 ))}
               </ol>
+            )}
+            {!!reading.tool_trace?.length && (
+              <Collapsible>
+                <CollapsibleTrigger render={<Button variant="ghost" size="sm" className="self-start text-muted-foreground" />}>
+                  {t(reading.tool_trace.length === 1 ? 'aiTraceOne' : 'aiTrace', { n: reading.tool_trace.length })}
+                  <HugeiconsIcon icon={ArrowRight01Icon} strokeWidth={2} className="size-3.5 transition-transform in-data-panel-open:rotate-90" aria-hidden="true" />
+                </CollapsibleTrigger>
+                <CollapsibleContent className="pt-2">
+                  <TraceSection trace={reading.tool_trace} total={reading.agentic_steps} />
+                </CollapsibleContent>
+              </Collapsible>
             )}
           </>
         )}

@@ -13,7 +13,7 @@
  */
 
 import { api, type ApiError } from '@/lib/api'
-import type { AppliedTimeWindow } from '@/lib/api'
+import type { AppliedTimeWindow, TroubleshootReport } from '@/lib/api'
 import { translate } from '@/lib/i18n'
 import { libCopy } from '@/locales/lib'
 import { resolveTurnIndex } from '@/lib/splIndex'
@@ -71,6 +71,8 @@ export interface StreamDoneEvent {
   correction_proposal?: { title: string; content: string } | null
   /** 纠错轮：解法库按上一轮的问题记这条 SPL。 */
   correction_of?: string | null
+  /** 排错类问题：没有 dsl，直接是排查结果。 */
+  troubleshoot?: TroubleshootReport | null
 }
 
 export interface StreamErrorEvent {
@@ -181,13 +183,14 @@ async function runGenerate(req: StreamGenerateRequest, cb: StreamCallbacks, ctrl
       confidence_reason: r.confidence_reason || null,
       validation_error: r.refused ? r.explanation || null : null,
       duration_ms: Date.now() - t0,
-      output_chars: r.spl.length,
+      output_chars: r.spl.length || undefined,
       conversation_id: r.thread_id,
       cached: r.cached,
       time_window: null,
       solutions_used: r.solutions_used ?? null,
       correction_proposal: r.correction_proposal ?? null,
       correction_of: r.correction_of ?? null,
+      troubleshoot: r.troubleshoot ?? null,
     })
   } catch (e) {
     if (ctrl.signal.aborted) {

@@ -2,6 +2,7 @@
 # SPDX-FileCopyrightText: 2026 Anhui Reallysec Information Technology Ltd.
 """NL→SPL REST handler. Exposed at /servicesNS/-/rst_splunk_ai_copilot/admin/copilot_nl2spl"""
 
+import json as _json
 import logging
 import os
 import sys
@@ -22,6 +23,7 @@ from copilot_api_errors import ApiError
 import copilot_progress
 import copilot_router
 import copilot_solutions
+import copilot_troubleshoot
 from copilot_audit import record as audit_record
 from copilot_config import agentic_tools_enabled, get_masking_mode, load_llm_config
 from copilot_llm import LLMError
@@ -42,7 +44,7 @@ TOOL_ADDENDUM = """
 写完 SPL 后**强烈建议**用 run_spl 验证它语法正确且能返回数据,若报错则据错误信息修正后再定稿。
 工具调用结束后,最终只输出系统提示要求的那个 JSON 对象,不要把工具中间结果混进去。"""
 from copilot_masking import begin_vault, end_vault, mask_spl, resolve_mode, unresolved_mark
-from copilot_prompts import SYSTEM_PROMPT, build_user_prompt, resolve_language, with_language
+from copilot_prompts import SYSTEM_PROMPT, TROUBLESHOOT_NOTE, build_user_prompt, resolve_language, with_language
 from copilot_schema import build_schema_context
 from copilot_toolguard import ANALYST_SPL_NOTE
 
@@ -68,7 +70,6 @@ class CopilotNL2SPLHandler(copilot_base.CopilotBaseHandler):
     def handleList(self, confInfo):
         # op=solutions：解法库全表（知识库页「解法库」页签）。只读；社区版可用。
         if self._arg("op") == "solutions":
-            import json as _json
             rows = copilot_solutions.list_all(self.getSessionKey())
             confInfo["result"].append("solutions", _json.dumps(rows, ensure_ascii=False))
             confInfo["result"].append("total", str(len(rows)))
@@ -114,6 +115,27 @@ class CopilotNL2SPLHandler(copilot_base.CopilotBaseHandler):
             audit_record("correction_confirm", user, captured=bool(doc_id), index=self._arg("index", ""))
         else:
             raise admin.ArgValidationException(f"unknown op: {op}")
+
+    def _troubleshoot(self, sk, target, index_hint):
+        """(report, error) of the guided check the model asked for. Rules only: the
+        report goes to the user, never back to the model."""
+        if not isinstance(target, dict) or not target.get("flow"):
+            return None, ""
+        lang = resolve_language("", self._arg("lang"))
+        args = {k: target.get(k) for k in ("index", "sourcetype", "host", "savedsearch", "spl")}
+        if target["flow"] == "data" and not args["index"] and index_hint and "*" not in index_hint:
+            args["index"] = index_hint
+        try:
+            report = copilot_troubleshoot.run_live(sk, str(target["flow"]), args, self._conf_stanza(sk, "platform"),
+                                                   lang)
+            return report, ""
+        except copilot_troubleshoot.BadInput:
+            return None, ("Name the exact index, alert or search to troubleshoot, without wildcards, and ask again."
+                          if lang == "en" else "请写明要排查的索引、告警或搜索的完整名字（不要用通配符），再问一次。")
+        except Exception as e:
+            logger.warning("copilot_nl2spl troubleshooting failed: %s", e)
+            return None, ("Troubleshooting could not finish. Try again, or use Platform health > Troubleshoot."
+                          if lang == "en" else "排查没能完成，请重试，或到「平台健康 → 排错」里查。")
 
     def handleCreate(self, confInfo):
         op = self._arg("op")
@@ -217,7 +239,7 @@ class CopilotNL2SPLHandler(copilot_base.CopilotBaseHandler):
             # distilled into a durable fact and PROPOSED — the frontend shows a
             # confirm bar; nothing lands in the KB until op=correction_confirm.
             correction = None
-            if prior and copilot_corrections.looks_like_correction(question):
+            if prior and prior[-1].get("spl") and copilot_corrections.looks_like_correction(question):
                 last = prior[-1] if isinstance(prior[-1], dict) else {}
                 last_spl = last.get("spl", "")
                 correction = copilot_corrections.distill(
@@ -245,7 +267,7 @@ class CopilotNL2SPLHandler(copilot_base.CopilotBaseHandler):
             system_prompt = SYSTEM_PROMPT + TOOL_ADDENDUM if tools_on else SYSTEM_PROMPT
             lang = resolve_language(cfg.get("response_language"),
                                     (self.callerArgs.data.get("lang", [None]) or [None])[0])
-            system_prompt = with_language(system_prompt + ANALYST_SPL_NOTE, lang)
+            system_prompt = with_language(system_prompt + TROUBLESHOOT_NOTE + ANALYST_SPL_NOTE, lang)
 
             # Response cache: two analysts asking the same thing (same scope +
             # masking + engine) within the TTL share one LLM call. Skip for
@@ -286,26 +308,30 @@ class CopilotNL2SPLHandler(copilot_base.CopilotBaseHandler):
                 if cacheable and result.get("spl"):
                     copilot_cache.put(cache_parts, {"result": result, "engine": engine})
 
-            spl = result.get("spl")
+            report, failed = self._troubleshoot(sk, result.get("troubleshoot"), hints.get("index"))
+            spl = None if report else result.get("spl")
+            if failed and not spl:  # "Checking why …" would read as the answer
+                result["explanation"] = failed
+            if report:
+                confInfo["result"].append("troubleshoot", _json.dumps(report, ensure_ascii=False))
             confInfo["result"].append("spl", spl if spl is not None else "")
             confInfo["result"].append("explanation", result.get("explanation") or "")
             confInfo["result"].append("confidence", result.get("confidence") or "")
             confInfo["result"].append(
                 "confidence_reason", result.get("confidence_reason") or ""
             )
-            confInfo["result"].append("refused", "true" if spl is None else "false")
+            confInfo["result"].append("refused", "true" if spl is None and not report else "false")
 
             # Persist the turn so the conversation can continue + replay later.
             if not thread_id:
                 thread_id = uuid.uuid4().hex
-            if spl:
-                copilot_conversations.save_turn(sk, thread_id, user, question.strip(), spl,
+            if spl or report:
+                copilot_conversations.save_turn(sk, thread_id, user, question.strip(), spl or "",
                                                 result.get("confidence") or "")
             confInfo["result"].append("thread_id", thread_id)
             confInfo["result"].append("history_used", str(history_meta.get("used", 0)))
             confInfo["result"].append("history_dropped", str(history_meta.get("dropped", 0)))
             confInfo["result"].append("cached", "true" if from_cache else "false")
-            import json as _json
             if kb_refs:
                 confInfo["result"].append("kb_references", _json.dumps(kb_refs, ensure_ascii=False))
             if examples:
@@ -321,7 +347,8 @@ class CopilotNL2SPLHandler(copilot_base.CopilotBaseHandler):
             audit_record("nl2spl", user, engine=engine, usage=usage, model=cfg.get("model"),
                          masking_mode=mask_mode,
                          input_chars=len(question), latency_ms=int((time.time() - t0) * 1000),
-                         refused=(spl is None), confidence=result.get("confidence"),
+                         refused=(spl is None and not report), troubleshoot=report["flow"] if report else None,
+                         confidence=result.get("confidence"),
                          scoped=bool(hints.get("index")), thread_id=thread_id,
                          kb_hits=kb_hits if use_kb else None, cached=from_cache or None,
                          tools=(engine == "agentic" and tools_on),

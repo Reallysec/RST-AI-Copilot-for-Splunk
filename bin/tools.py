@@ -210,6 +210,10 @@ def _mask_samples(field, samples):
 SAFE_NAME = re.compile(r"^[A-Za-z0-9_.:*-]{1,128}$")
 SAMPLE_EVENTS = 500
 RUN_SPL_CAP = 20
+# The model sees every fetched row as long as they fit: long _raw rows shrink to
+# the first few, at least RUN_SPL_MIN_ROWS.
+RUN_SPL_MIN_ROWS = 5
+RUN_SPL_CHARS = 6000
 
 
 def _rows(ctx, spl, count):
@@ -292,7 +296,9 @@ def get_fields(ctx: ToolContext, index: str, sourcetype: str) -> str:
 
 @registry.tool()
 def run_spl(ctx: ToolContext, spl: str) -> str:
-    """Run a READ-ONLY SPL search and return up to a few result rows. Use this
+    """Run a READ-ONLY SPL search and return its first rows (20 at most). To
+    learn how often or who, aggregate first (| stats count by ...), then look at
+    single events. Use this
     to VERIFY a query you generated actually parses and returns sensible data;
     if it errors, read the message and fix your SPL. State-changing commands
     are rejected. Time bounds: earliest=/latest= take relative (-24h, -7d@d),
@@ -407,7 +413,7 @@ def run_spl(ctx: ToolContext, spl: str) -> str:
         msg = _mask_text((_VAULT.mask_known(str(e)) if _VAULT else str(e))[:400])
         _trace("run_spl", False, error="search_failed", message=msg[:200], spl=query)
         return json.dumps({"ok": False, "error": msg}, ensure_ascii=False)
-    shown = rows[:5]
+    shown = rows
     if copilot_psdecode:  # decoded -enc payloads ride along, masked like the row
         shown = [copilot_psdecode.enrich_obj(r, _MASK_MODE in ("cloud", "private")) for r in shown]
     safe = _mask_rows(query, shown)
@@ -416,8 +422,17 @@ def run_spl(ctx: ToolContext, spl: str) -> str:
         # didn't see, e.g. the very user the model just searched for. Done on the
         # rows themselves so the fallback evidence below sees the same tokens.
         safe = _VAULT.mask_known_obj(safe)
+    # Cut whole rows, after masking (a value cut in half escapes it).
+    size = [len(json.dumps(r, ensure_ascii=False)) for r in safe]
+    keep = len(safe)
+    while keep > RUN_SPL_MIN_ROWS and sum(size[:keep]) > RUN_SPL_CHARS:
+        keep -= 1
+    safe = safe[:keep]
     _trace("run_spl", True, row_count=len(rows), truncated=len(rows) >= RUN_SPL_CAP, spl=query, evidence=safe)
     out = {"ok": True, "row_count": len(rows), "rows": safe}
+    if keep < len(rows) or len(rows) >= RUN_SPL_CAP:
+        out["note"] = (f"Showing the first {keep} rows only; there may be more matches. "
+                       "Use | stats count by <field> for totals, or narrow the search.")
     # rc11: four index-less searches found nothing before the agent listed indexes.
     if not rows and names_no_index(query):
         out["hint"] = ("No index= was given, so only your default indexes were searched. "

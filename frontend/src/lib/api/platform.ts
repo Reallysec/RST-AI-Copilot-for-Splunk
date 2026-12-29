@@ -3,11 +3,11 @@
 /*
  * 平台健康（copilot_platform handler）。Elastic 版是 `/api/platform/checkup`（GET）与
  * `/api/platform/interpret`（POST）；形状照 Elastic 版的 PlatformReport / PlatformInterpretation，
- * 检查项换成 Splunk 的八项（splunkd 健康树 / 索引器集群 / 许可 / _internal 错误 /
- * 调度队列 / KV store / 接入新鲜度 / 时间基线）。
+ * 检查项换成 Splunk 自己的（见 bin/copilot_platform.py 开头）。
  */
 import { getJson, parseJson, postForm, readEntry } from './core'
 import { getLang } from '@/lib/i18n'
+import type { InvestigateResponse } from './investigate'
 
 export type PlatformVerdict = 'ok' | 'warn' | 'fail' | 'unknown'
 
@@ -38,21 +38,26 @@ export interface PlatformInterpretation {
   actions: PlatformAction[]
   degraded: boolean
   rag_chunks_used: number
+  /** 企业版、且这次还没深入查证：可以让 AI 自己跑搜索再答一次。 */
+  can_dig?: boolean
+  agentic_steps?: number
+  tool_trace?: InvestigateResponse['tool_trace']
 }
 
 const EMPTY: PlatformReport = { generated_at: '', verdict: 'unknown', counts: {}, checks: [] }
 
 export async function platformCheckup(): Promise<PlatformReport> {
-  const c = readEntry(await getJson('copilot_platform', { op: 'checkup' }))
+  const c = readEntry(await getJson('copilot_platform', { op: 'checkup', lang: getLang() }))
   return parseJson<PlatformReport>(c.report) ?? EMPTY
 }
 
-export async function platformInterpret(): Promise<{ report: PlatformReport; interpretation: PlatformInterpretation }> {
+export async function platformInterpret(deep = false): Promise<{ report: PlatformReport; interpretation: PlatformInterpretation }> {
   // 后端最坏要跑好几分钟（agentic 失败后 requests 还会重试）；到点就放弃，别让卡片一直转。
   const c = readEntry(await postForm(
     'copilot_platform',
-    { name: 'result', op: 'interpret', lang: getLang() },
-    { signal: AbortSignal.timeout(300_000) },
+    { name: 'result', op: 'interpret', lang: getLang(), deep: deep ? '1' : '0' },
+    // 深入查证最坏：智能体 180 秒 + 失败后的回答 180 秒 + 回答被截断再答一次 180 秒，再加重跑体检。
+    { signal: AbortSignal.timeout(deep ? 600_000 : 300_000) },
   ))
   return {
     report: parseJson<PlatformReport>(c.report) ?? EMPTY,
@@ -65,6 +70,36 @@ export async function platformInterpret(): Promise<{ report: PlatformReport; int
   }
 }
 
+/* ---- 排错（同一 handler 的 op=troubleshoot，规则判定，不调模型） ---- */
+
+export type TroubleshootFlow = 'data' | 'alert' | 'slow'
+
+export interface TroubleshootTarget {
+  flow: TroubleshootFlow
+  index?: string
+  sourcetype?: string
+  host?: string
+  savedsearch?: string
+  spl?: string
+}
+
+export interface TroubleshootReport {
+  flow: TroubleshootFlow
+  verdict: PlatformVerdict
+  /** 出问题的那一步的 id；没找到原因时为空。 */
+  culprit: string | null
+  conclusion: string
+  checks: PlatformCheck[]
+}
+
+export async function troubleshoot(target: TroubleshootTarget): Promise<TroubleshootReport> {
+  const fields: Record<string, string> = { name: 'result', op: 'troubleshoot', lang: getLang() }
+  for (const [k, v] of Object.entries(target)) if (v) fields[k] = v
+  const c = readEntry(await postForm('copilot_platform', fields))
+  const r = parseJson<TroubleshootReport>(c.report)
+  if (!r) throw new Error('')
+  return r
+}
 
 /* ---- SPL 性能顾问（同一 handler 的 slow_searches / advise / apply / revert） ---- */
 

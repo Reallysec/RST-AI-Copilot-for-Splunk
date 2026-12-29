@@ -32,6 +32,7 @@ import { detectionRuleCopy, type DetectionRuleKey } from '@/locales/detectionRul
 import { Alert, AlertDescription } from '@/components/reui/alert'
 import { Frame, FrameFooter, FrameHeader, FramePanel, FrameTitle } from '@/components/reui/frame'
 import { PageHeader } from '@/components/shell/page-header'
+import { TroubleshootButton } from '@/components/platform/Troubleshoot'
 import { GatedButton } from '@/components/gated-button'
 import { SeverityBadge } from '@/components/severity-badge'
 import { Button } from '@/components/ui/button'
@@ -755,6 +756,7 @@ function DeployedRules({ reloadKey }: { reloadKey: number }) {
                     {r.cron_schedule && <span className="hidden shrink-0 font-mono text-11 text-muted-foreground sm:inline">cron {r.cron_schedule}</span>}
                   </div>
                   <div className="flex shrink-0 items-center gap-1">
+                    <TroubleshootButton iconOnly target={{ flow: 'alert', savedsearch: r.name }} />
                     <GatedButton gate="admin" variant="ghost" size="icon" className="size-7" title={r.enabled ? t('disable') : t('enable')} aria-label={r.enabled ? t('disable') : t('enable')} disabled={busy === r.name}
                       onClick={() => void act(r.name, () => api.setDeployedState(r.name, !r.enabled))}>
                       <HugeiconsIcon icon={busy === r.name ? Loading03Icon : r.enabled ? PauseIcon : PlayIcon} strokeWidth={2} className={cn('size-3.5', busy === r.name && 'animate-spin')} />

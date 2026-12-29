@@ -5,6 +5,8 @@ Exposed at /servicesNS/-/rst_splunk_ai_copilot/admin/copilot_platform.
 
 GET  op=checkup    run every check, return report (deterministic, no LLM, no licence gate)
 POST op=interpret  re-run the checks + LLM cross-check reading (licence + rate limit)
+POST op=troubleshoot flow=data|alert|slow [index sourcetype host | savedsearch | spl] [lang]
+     guided steps from cause to symptom (rules only, no LLM)
 GET  op=slow_searches [days top]   Top-N slow searches from _audit + scheduler skip ratio
 POST op=advise spl= [runs total_s scan_efficiency]  rewrite + verified counts (licence)
 POST op=apply savedsearch= spl=    write the rewrite into the saved search (admin; backup first)
@@ -28,16 +30,20 @@ import splunk.entity as entity
 import splunk.rest as rest
 
 import copilot_base
+import copilot_bootstrap
 import copilot_platform
 import copilot_router
 import copilot_spl_advisor
+import copilot_troubleshoot
 from copilot_api_errors import ApiError
 from copilot_audit import record as audit_record
-from copilot_config import get_masking_mode, load_llm_config
-from copilot_masking import mask_doc
+from copilot_config import agentic_tools_enabled, get_masking_mode, load_llm_config
+from copilot_investigate_handler import attach_trace, evidence_context
+from copilot_masking import begin_vault, end_vault, mask_doc, unresolved_mark
 from copilot_llm import LLMError
 from copilot_prompts import resolve_language, with_language
 import platform_ops_core
+from ee_loader import try_ee
 from copilot_schema import oneshot
 from copilot_toolguard import ANALYST_SPL_NOTE
 
@@ -65,7 +71,8 @@ def advisor_backup(existing, current: str, new_spl: str, user: str) -> dict:
 class CopilotPlatformHandler(copilot_base.CopilotBaseHandler):
 
     def setup(self):
-        for a in ("op", "lang", "days", "top", "spl", "savedsearch", "runs", "total_s", "scan_efficiency"):
+        for a in ("op", "lang", "days", "top", "spl", "savedsearch", "runs", "total_s", "scan_efficiency",
+                  "flow", "index", "sourcetype", "host", "deep"):
             self.supportedArgs.addOptArg(a)
 
     def _arg(self, key, default=None):
@@ -80,13 +87,29 @@ class CopilotPlatformHandler(copilot_base.CopilotBaseHandler):
         except Exception:  # noqa: BLE001 — stanza optional
             return {}
 
+    def _ui_lang(self):
+        return resolve_language("", self._arg("lang"))
+
+    def _troubleshoot(self, sk):
+        flow, t0 = self._arg("flow", ""), time.time()
+        args = {k: self._arg(k, "") for k in ("index", "sourcetype", "host", "savedsearch", "spl")}
+        try:
+            report = copilot_troubleshoot.run_live(sk, flow, args, self._conf(sk), self._ui_lang())
+        except copilot_troubleshoot.BadInput as e:
+            raise ApiError("troubleshoot_bad_target", value=str(e)[:80])
+        audit_record("platform_troubleshoot", getattr(self, "userName", None), flow=flow,
+                     verdict=report["verdict"], culprit=report["culprit"],
+                     latency_ms=int((time.time() - t0) * 1000))
+        return report
+
     def _run(self, sk):
         def rest_json(path):
-            _r, content = rest.simpleRequest(path + "?output_mode=json", sessionKey=sk,
+            _r, content = rest.simpleRequest(f"{path}{'&' if '?' in path else '?'}output_mode=json&count=0", sessionKey=sk,
                                              method="GET", raiseAllErrors=True)
             return json.loads(content)
 
-        return copilot_platform.run_all(rest_json, lambda spl: oneshot(sk, spl, count=50), self._conf(sk))
+        return copilot_platform.run_all(rest_json, lambda spl: oneshot(sk, spl, count=50), self._conf(sk),
+                                        lang=self._ui_lang())
 
     # ------------------------------------------------------------------
     def handleList(self, confInfo):
@@ -122,6 +145,11 @@ class CopilotPlatformHandler(copilot_base.CopilotBaseHandler):
                 return self._advise(confInfo)
             if op in ("apply", "revert"):
                 return self._apply(confInfo, revert=(op == "revert"))
+            if op == "troubleshoot":  # POST: the SPL stays out of the access log
+                self._enforce_rate_limit()
+                report = self._troubleshoot(self.getSessionKey())
+                confInfo["result"].append("report", json.dumps(report, ensure_ascii=False))
+                return
             if op != "interpret":
                 raise admin.ArgValidationException(f"unknown op: {op}")
             self._enforce_rate_limit()
@@ -131,10 +159,14 @@ class CopilotPlatformHandler(copilot_base.CopilotBaseHandler):
             report = self._run(sk)
             problems = copilot_platform.problem_checks(report)
             if not problems:
-                reading = {"conclusion": "各项检查正常，未发现需要处理的问题。", "actions": [],
+                reading = {"conclusion": ("All checks passed. Nothing needs attention." if self._ui_lang() == "en"
+                                          else "各项检查正常，未发现需要处理的问题。"), "actions": [],
                            "degraded": False, "rag_chunks_used": 0}
             else:
-                reading = self._interpret(sk, user, report, problems, t0)
+                try:
+                    reading = self._interpret(sk, user, report, problems, t0)
+                finally:
+                    end_vault()  # pooled handler processes are reused across requests
             confInfo["result"].append("report", json.dumps(report, ensure_ascii=False))
             confInfo["result"].append("interpretation", json.dumps(reading, ensure_ascii=False))
         except (admin.ArgValidationException, admin.AdminManagerException):
@@ -213,6 +245,13 @@ class CopilotPlatformHandler(copilot_base.CopilotBaseHandler):
         # gets a masked copy (same [masking] mode as every other path), the UI
         # keeps the raw report. KB refs are masked the same way.
         mode = get_masking_mode(sk)
+        # The model running its own searches is the Enterprise multi-step agent. Only
+        # on request: this page interprets by itself, and that must stay one call.
+        agentic = (try_ee("agentic_investigation", sk)
+                   if copilot_bootstrap.agentic_available() and agentic_tools_enabled("platform") else None)
+        can_dig = agentic is not None and agentic.available(sk)
+        deep = can_dig and self._arg("deep") == "1"
+        vault = begin_vault(mode)  # numbered placeholders the searches and the answer can restore
         # RAG：客户知识库里可能记着「这个数据源周末停机」之类的背景。
         refs, rag_used = "", 0
         try:
@@ -222,22 +261,33 @@ class CopilotPlatformHandler(copilot_base.CopilotBaseHandler):
         except Exception:  # noqa: BLE001 — 检索失败不是解读的错
             pass
         lang = resolve_language(cfg.get("response_language"), self._arg("lang"))
-        system_prompt = with_language(platform_ops_core.PLATFORM_INTERPRET_SYSTEM_PROMPT + ANALYST_SPL_NOTE, lang)
+        system_prompt = with_language(platform_ops_core.PLATFORM_INTERPRET_SYSTEM_PROMPT
+                                      + (platform_ops_core.PLATFORM_DIG_NOTE if deep else "") + ANALYST_SPL_NOTE, lang)
         user_prompt = platform_ops_core.build_platform_interpret_prompt(mask_doc(report, mode), refs)
+        calls = []
+
+        def searched(agent_calls):  # the agent failed: answer from what it already found
+            found, _n, _rows = evidence_context(agent_calls, mode)
+            return found and platform_ops_core.build_platform_interpret_prompt(mask_doc(report, mode), refs, found)
         try:
             result, engine, usage = copilot_router.chat_json(
-                sk, system_prompt, user_prompt, cfg, max_tokens=4096, timeout_seconds=120,
-                tools=False, mask_mode=mode, user_name=user)
+                sk, system_prompt, user_prompt, cfg, max_tokens=4096, timeout_seconds=180 if deep else 120,
+                tools=deep, mask_mode=mode, user_name=user, trace_out=calls, fallback_user=searched)
+            if vault:
+                result = vault.unmask_obj(result, unresolved_mark(lang))
             reading = copilot_platform.normalize_interpretation(result)
             reading["degraded"] = False
+            attach_trace(reading, engine, deep, calls)
         except (LLMError, ValueError, TypeError) as e:
             logger.warning("copilot_platform interpret LLM failed, degrading: %s", e)
-            reading = copilot_platform.fallback_interpretation(problems)
+            reading = copilot_platform.fallback_interpretation(problems, self._ui_lang())
             reading["degraded"] = True
             engine, usage = None, None
         reading["rag_chunks_used"] = rag_used
+        reading["can_dig"] = can_dig and not reading.get("agentic")
         audit_record("platform_interpret", user, engine=engine, usage=usage, model=cfg.get("model"),
                      verdict=report["verdict"], degraded=reading["degraded"], rag_chunks_used=rag_used,
+                     deep=deep or None, searches=len(calls) if deep else None,
                      latency_ms=int((time.time() - t0) * 1000))
         return reading
 

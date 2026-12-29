@@ -10,6 +10,7 @@ export type AiSettingsKey =
   | 'secChain'
   | 'chainTitle'
   | 'chainLocked'
+  | 'chainPaused'
   | 'chainEmpty'
   | 'chainDescOk'
   | 'chainDescFailing'
@@ -115,6 +116,7 @@ export const aiSettingsCopy = {
     secChain: '故障转移链与调用活动',
     chainTitle: '故障转移链',
     chainLocked: '企业版才切换',
+    chainPaused: '许可失效，暂不切换',
     chainEmpty: '还没有配置 provider。',
     chainDescOk: '{n} 个已启用，按顺序故障转移；全部正常。',
     chainDescFailing: '{n} 个已启用，{f} 个正在连续失败。',
@@ -220,6 +222,7 @@ export const aiSettingsCopy = {
     secChain: 'Failover chain and call activity',
     chainTitle: 'Failover chain',
     chainLocked: 'Enterprise only',
+    chainPaused: 'Paused: license problem',
     chainEmpty: 'No providers configured yet.',
     chainDescOk: '{n} enabled, tried in order; all healthy.',
     chainDescFailing: '{n} enabled, {f} failing consecutively.',

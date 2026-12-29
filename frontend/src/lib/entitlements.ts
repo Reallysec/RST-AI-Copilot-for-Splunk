@@ -41,9 +41,31 @@ export function refreshEntitlements(): Promise<void> {
   return inflight
 }
 
+/** 后台重读一次；已有请求在路上就不再发（许可状态接口自己报错时也不会循环）。 */
+export function revalidateEntitlements(): void {
+  if (!inflight) void refreshEntitlements()
+}
+
 function subscribe(l: () => void) {
   listeners.add(l)
   return () => listeners.delete(l)
+}
+
+/** 这项企业版功能现在能不能用。许可服务器失联超过宽限期（或节点已满）时后端的 entitled
+    仍为 true（许可本身有效），但闸门全部拒绝，所以这里也算不可用；弹窗会说明原因。 */
+export function isUsable(status: LicenseStatus | null, feature: PaidFeature): boolean {
+  if (status?.status === 'heartbeat_lost') return false
+  return status?.entitled?.[feature] ?? true
+}
+
+/** 装了许可但它不起作用（吊销、过期、失联、无效）：该说清原因，而不是劝人去买企业版。 */
+export function isBlocked(status: LicenseStatus | null): boolean {
+  return ['revoked', 'expired', 'heartbeat_lost', 'invalid'].includes(status?.status ?? '')
+}
+
+/** 当前快照，给事件处理函数用（组件里用 useEntitlements）。 */
+export function currentLicense(): LicenseStatus | null {
+  return snapshot
 }
 
 export interface Entitlements {
@@ -64,7 +86,7 @@ export function useEntitlements(): Entitlements {
     status,
     edition: status?.edition ?? null,
     ready,
-    can: (f) => status?.entitled?.[f] ?? true,
+    can: (f) => isUsable(status, f),
   }
 }
 
@@ -76,7 +98,7 @@ export function openUpgrade(feature: PaidFeature): void {
 /** 付费动作的点击前检查：可用返回 true；不可用弹升级框并返回 false。
     读全站那份快照，不是 hook —— 事件处理函数里直接调。 */
 export function allowOrUpgrade(feature: PaidFeature): boolean {
-  if (snapshot?.entitled?.[feature] ?? true) return true
+  if (isUsable(snapshot, feature)) return true
   openUpgrade(feature)
   return false
 }

@@ -14,6 +14,8 @@ from __future__ import annotations
 import copy
 import json
 
+import pytest
+
 import copilot_noise as N
 import copilot_router
 
@@ -94,6 +96,51 @@ def test_platform_interpret_sends_masked_report(monkeypatch):
     assert "192.168.7.21" not in seen["user"] and "svc_splunk" not in seen["user"]
     assert "192.168.7.x" in seen["user"] and seen["mask_mode"] == "cloud"
     assert report == raw  # the report returned to the UI stays raw
+
+
+@pytest.mark.parametrize("licensed,deep,engine,tools,can_dig", [
+    (True, "1", "agentic", True, False),    # searched by itself: nothing further to offer
+    (True, "1", "requests", True, True),    # the agent failed, the plain answer came back
+    (True, "0", "agentic", False, True),    # the page's own reading stays one call
+    (False, "1", "requests", False, False),
+])
+def test_platform_dig_deeper_is_licensed_asked_for_and_restores_names(monkeypatch, licensed, deep, engine, tools, can_dig):
+    import types
+
+    import copilot_masking
+    import copilot_platform_handler as h
+    seen = {}
+
+    def fake_chat(sk, system, user, cfg, **k):
+        seen.update(k, system=system, user=user)
+        token = next(w for w in user.replace('"', " ").split() if "#1" in w)
+        k["trace_out"].append({"tool": "run_spl", "ok": True, "row_count": 2, "spl": f"search user={token}",
+                               "evidence": [{"user": token}]})
+        seen["retry"] = k["fallback_user"](k["trace_out"])
+        return {"conclusion": f"caused by {token}", "actions": []}, engine, None
+    monkeypatch.setattr(h, "load_llm_config", lambda sk: {})
+    monkeypatch.setattr(h, "get_masking_mode", lambda sk: "cloud")
+    monkeypatch.setattr(h, "audit_record", lambda *a, **k: None)
+    monkeypatch.setattr(h, "agentic_tools_enabled", lambda f: True)
+    monkeypatch.setattr(h.copilot_bootstrap, "agentic_available", lambda: True)
+    monkeypatch.setattr(h, "try_ee", lambda name, sk: types.SimpleNamespace(available=lambda sk: licensed))
+    monkeypatch.setattr(h.copilot_router, "chat_json", fake_chat)
+
+    class H(h.CopilotPlatformHandler):
+        def __init__(self): self.userName = "admin"
+        def _arg(self, key, default=None): return deep if key == "deep" else default
+    try:
+        reading = H()._interpret("sk", "admin", {"verdict": "fail", "checks": [
+            {"id": "x", "verdict": "fail", "summary": "s", "detail": {"user": "svc_splunk"}}]}, [], 0.0)
+    finally:
+        copilot_masking.end_vault()
+    assert seen["tools"] is tools and (h.platform_ops_core.PLATFORM_DIG_NOTE in seen["system"]) is tools
+    assert "svc_splunk" not in seen["user"] + seen["retry"] and "SEARCH" in seen["retry"]
+    assert reading["conclusion"] == "caused by svc_splunk" and reading["can_dig"] is can_dig
+    if engine == "agentic" and tools:
+        assert "svc_splunk" in reading["tool_trace"][0]["args"]
+    else:
+        assert "tool_trace" not in reading
 
 
 def test_router_passes_prompts_through_verbatim(monkeypatch):

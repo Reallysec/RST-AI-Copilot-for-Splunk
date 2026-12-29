@@ -27,6 +27,7 @@ import {
 import { detectKind, toExecuteResponse, type AppliedTimeWindow, type ExecuteResponse } from './execute'
 import { baseSearch, joinPipeline, pipelineTail, splOf } from '@/lib/execSpl'
 import { getLang } from '@/lib/i18n'
+import type { TroubleshootReport } from './platform'
 
 // ── generate ──────────────────────────────────────────────────────────────
 
@@ -56,6 +57,8 @@ export interface GenerateResponse {
   correction_proposal?: CorrectionProposal | null
   /** 纠错轮：这条 SPL 实际回答的是上一轮的问题，解法库按它记。 */
   correction_of?: string | null
+  /** 问的是 Splunk 本身的故障：没有 SPL，直接带回排查结果。 */
+  troubleshoot?: TroubleshootReport | null
 }
 
 export interface SolutionUsed {
@@ -84,7 +87,7 @@ export async function generate(req: GenerateRequest): Promise<GenerateResponse> 
     explanation: String(c.explanation ?? ''),
     confidence: confidenceOf(c.confidence),
     confidence_reason: String(c.confidence_reason ?? ''),
-    refused: asBool(c.refused) || !spl,
+    refused: asBool(c.refused) || (!spl && !c.troubleshoot),
     prompt_version: typeof c.prompt_version === 'string' ? c.prompt_version : null,
     thread_id: typeof c.thread_id === 'string' && c.thread_id ? c.thread_id : null,
     cached: asBool(c.cached),
@@ -92,6 +95,7 @@ export async function generate(req: GenerateRequest): Promise<GenerateResponse> 
     solutions_used: parseJson<SolutionUsed[]>(c.solutions_used) ?? undefined,
     correction_proposal: parseJson<CorrectionProposal>(c.correction_proposal) ?? null,
     correction_of: typeof c.correction_of === 'string' && c.correction_of ? c.correction_of : null,
+    troubleshoot: parseJson<TroubleshootReport>(c.troubleshoot) ?? null,
   }
 }
 

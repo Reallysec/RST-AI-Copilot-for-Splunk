@@ -56,6 +56,11 @@ def detect_family(base_url: str, model: str) -> str:
     # 定，base_url 只在模型名认不出时兜底。
     if m.startswith(("doubao", "seed-")):
         return "ark"
+    # synthetic.new 上的 Kimi（模型名形如 hf:moonshotai/Kimi-…）认 reasoning_effort，
+    # 但关不掉思考：不发时 4096 的额度会全花在思考上，正文为空（2026-12-29 实测 3/3）。
+    # 别名 syn:large:vision 现在也转到它（2026-12-30 实测）；其他 syn: 别名是别家模型，没测过不发。
+    if "synthetic.new" in u and ("kimi" in m or m == "syn:large:vision"):
+        return "synthetic"
     # `ark-code-latest` 和同族的 `ark-*` 是方舟**编程端点的 Auto 路由别名**：一次
     # 请求可能落到 kimi / glm / minimax / deepseek 任意一家，而它们收到豆包的
     # `thinking` 直接 400 InvalidParameter（2026-09-22 实测）。Auto 后面是谁不可知，
@@ -98,8 +103,8 @@ def params_for(family: str, model: str, level: str) -> dict[str, Any]:
             return {"extra_body": {"thinking": {"type": "disabled"}}}
         budget = 1024 if level == "low" else 8192
         return {"extra_body": {"thinking": {"type": "enabled", "budget_tokens": budget}}}
-    if family == "gemini":
-        # OpenAI 兼容口只认 low / medium / high；关不掉，none 退成 low。
+    if family in ("gemini", "synthetic"):
+        # 只认 low / medium / high；关不掉，none 退成 low。
         return {"reasoning_effort": "low" if level in ("none", "low") else "high"}
     if family == "openrouter":
         if level == "none":
@@ -113,7 +118,8 @@ def can_turn_off(base_url: str, model: str) -> bool:
     """Whether Thinking mode = Off sends anything this provider honours. MiniMax,
     Kimi, GLM, DeepSeek and unknown endpoints get no parameter, so the setting
     cannot stop them thinking; a truncation error should not send the user there."""
-    return bool(params_for(detect_family(base_url, model), model, "none"))
+    family = detect_family(base_url, model)
+    return family != "synthetic" and bool(params_for(family, model, "none"))
 
 
 def request_params(base_url: str, model: str, provider_mode: str,
@@ -164,6 +170,14 @@ def demo() -> None:
         "thinking": {"type": "disabled"}}
     assert flatten(request_params(claude, "claude-x", "high", max_tokens=32000)) == {
         "thinking": {"type": "enabled", "budget_tokens": 8192}}
+    syn, kimi = "https://api.synthetic.new/openai/v1", "hf:moonshotai/Kimi-K3.1-Pro"
+    assert request_params(syn, kimi, "off") == request_params(syn, kimi, "low") == {"reasoning_effort": "low"}
+    assert request_params(syn, kimi, "high") == {"reasoning_effort": "high"}
+    assert request_params(syn, kimi, "auto") == {} and not can_turn_off(syn, kimi)
+    assert request_params(syn, "syn:large:vision", "off") == {"reasoning_effort": "low"}  # 转到 Kimi 的别名
+    assert not can_turn_off(syn, "syn:large:vision")
+    for m in ("hf:other/model", "syn:large:text", "syn:small:vision"):
+        assert request_params(syn, m, "off") == {}, m  # 没测过的模型不发
     print("copilot_llm_reasoning demo ok")
 
 

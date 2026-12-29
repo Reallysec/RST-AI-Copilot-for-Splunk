@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // SPDX-FileCopyrightText: 2026 Anhui Reallysec Information Technology Ltd.
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import { HugeiconsIcon } from '@hugeicons/react'
 import { ArrowRight01Icon, ChevronDownIcon } from '@hugeicons/core-free-icons'
 
@@ -60,7 +60,10 @@ function groupOf(c: PlatformCheck): GroupId {
   return 'unknown'
 }
 
-export function CheckGroups({ checks }: { checks: PlatformCheck[] }) {
+/** 明细表每行末尾的动作；返回 null 的行不画。 */
+type RowAction = (checkId: string, key: string, row: Record<string, unknown>) => ReactNode
+
+export function CheckGroups({ checks, rowAction }: { checks: PlatformCheck[]; rowAction?: RowAction }) {
   const t = useT(platformCopy)
   const groups: Record<GroupId, PlatformCheck[]> = { todo: [], ok: [], unknown: [] }
   for (const c of checks) groups[groupOf(c)].push(c)
@@ -95,7 +98,7 @@ export function CheckGroups({ checks }: { checks: PlatformCheck[] }) {
                   {items.map((c, i) => (
                     <div key={c.id}>
                       {i > 0 && <Separator />}
-                      <CheckRow check={c} />
+                      <CheckRow check={c} rowAction={rowAction} />
                     </div>
                   ))}
                 </FramePanel>
@@ -108,10 +111,18 @@ export function CheckGroups({ checks }: { checks: PlatformCheck[] }) {
   )
 }
 
-function CheckRow({ check }: { check: PlatformCheck }) {
+export function CheckRow({
+  check,
+  defaultOpen = check.verdict === 'fail',
+  rowAction,
+}: {
+  check: PlatformCheck
+  defaultOpen?: boolean
+  rowAction?: RowAction
+}) {
   const sh = useT(shellCopy)
   // 异常项默认展开：需要处理的东西不该再多点一次才能看见。
-  const [open, setOpen] = useState(check.verdict === 'fail')
+  const [open, setOpen] = useState(defaultOpen)
   const hasDetail = check.detail && Object.keys(check.detail).length > 0
   const expandable = Boolean(hasDetail || check.advice)
 
@@ -146,7 +157,7 @@ function CheckRow({ check }: { check: PlatformCheck }) {
             {check.advice}
           </div>
         )}
-        {hasDetail && <CheckDetail detail={check.detail} />}
+        {hasDetail && <CheckDetail detail={check.detail} rowAction={rowAction && ((k, r) => rowAction(check.id, k, r))} />}
       </CollapsibleContent>
     </Collapsible>
   )
@@ -161,10 +172,16 @@ function CheckRow({ check }: { check: PlatformCheck }) {
  * 数组渲染成表，标量并成一行键值，其余（嵌套对象）才落回 JSON。字段名保持
  * 原样不翻译：这些是 splunkd REST / `_internal` 的字段，看的人是照着它去 Splunk 里查的。
  */
-function CheckDetail({ detail }: { detail: Record<string, unknown> }) {
-  const rows: [string, unknown][] = Object.entries(detail)
+function CheckDetail({
+  detail,
+  rowAction,
+}: {
+  detail: Record<string, unknown>
+  rowAction?: (key: string, row: Record<string, unknown>) => ReactNode
+}) {
+  const rows: [string, unknown][] = Object.entries(detail).filter(([, v]) => v != null && v !== '')
   const tables = rows.filter(([, v]) => isRowArray(v)) as [string, Record<string, unknown>[]][]
-  const scalars = rows.filter(([, v]) => v == null || typeof v !== 'object')
+  const scalars = rows.filter(([, v]) => typeof v !== 'object')
   const rest = rows.filter(([k]) => !tables.some(([tk]) => tk === k) && !scalars.some(([sk]) => sk === k))
 
   return (
@@ -181,6 +198,8 @@ function CheckDetail({ detail }: { detail: Record<string, unknown> }) {
 
       {tables.map(([key, items]) => {
         const cols = [...new Set(items.flatMap((it) => Object.keys(it)))]
+        const actions = items.map((it) => rowAction?.(key, it) ?? null)
+        const hasActions = actions.some(Boolean)
         return (
           <div key={key} className="overflow-x-auto rounded-lg border">
             <Table>
@@ -189,6 +208,7 @@ function CheckDetail({ detail }: { detail: Record<string, unknown> }) {
                   {cols.map((c) => (
                     <TableHead key={c} className="font-mono text-11">{c}</TableHead>
                   ))}
+                  {hasActions && <TableHead className="w-0" />}
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -199,6 +219,7 @@ function CheckDetail({ detail }: { detail: Record<string, unknown> }) {
                         {it[c] == null ? '—' : String(it[c])}
                       </TableCell>
                     ))}
+                    {hasActions && <TableCell className="text-right">{actions[i]}</TableCell>}
                   </TableRow>
                 ))}
               </TableBody>

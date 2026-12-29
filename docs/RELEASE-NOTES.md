@@ -16,6 +16,43 @@ heading. A tag build fails when version or releaseDate do not match. -->
 
 ---
 
+## 2.2.0 — 2026-12-30
+
+### New
+
+- Guided troubleshooting for data that does not arrive, alerts that do not fire and slow
+  searches. It checks from cause to symptom and names the first broken step. Open it from
+  the Troubleshoot tab in Platform health, from the buttons next to slow or skipped
+  searches, stale sourcetypes and deployed rules, or by asking the AI.
+- Five more platform checks: forwarders that went silent, blocked index queues, free disk
+  space, search concurrency, and accelerated data models that are incomplete or report an
+  error.
+- Enterprise: "Dig deeper" lets the AI run its own read-only searches to find the cause
+  behind failing platform checks, and lists the searches it ran.
+
+### Improvements
+
+- An alert investigation now starts with the logs around the alert, recent AI conclusions
+  about the same IP, account or host, and matching knowledge base passages. The data is
+  masked before it is sent to the model. The logs are read with the analyst's own
+  permissions and only from allowed indexes. To turn this off, set `auto_context = 0`
+  under `[investigate]`.
+- You can ask follow-up questions in the investigation dialog.
+- The platform check-up report follows the interface language.
+- An investigation can now use more than 4096 output tokens when `max_tokens` under
+  `[llm]` is set higher.
+
+### Fixes
+
+- Kimi on synthetic.new no longer spends the whole output limit on thinking as often,
+  which made investigations fail with "did not return valid JSON".
+- An AI answer that comes back empty or cut off is requested once more with twice the
+  output limit.
+- When an installed license stops working, the dialog says why (revoked, expired, node
+  limit reached, license server unreachable) instead of offering a trial.
+- One failed AI run no longer writes more than 100 error lines to the Splunk log, which
+  could turn the "Internal errors" check red.
+
 ## 2.1.1 — 2026-12-27
 
 ### Fixes

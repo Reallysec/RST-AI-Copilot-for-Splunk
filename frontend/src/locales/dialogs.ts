@@ -80,6 +80,17 @@ export type DialogsKey =
   | 'invContextCountOne'
   | 'invRagCount'
   | 'invRagCountOne'
+  | 'invPastCount'
+  | 'invPastCountOne'
+  | 'invFollowupLabel'
+  | 'invFollowupPlaceholder'
+  | 'invFollowupHintAgentic'
+  | 'invFollowupHintSingle'
+  | 'invFollowupSend'
+  | 'invFollowupAsking'
+  | 'invFollowupAsked'
+  | 'invFollowupBack'
+  | 'invErrFollowup'
   | 'invGeneratingReport'
   | 'invDownloaded'
   | 'invExportReport'
@@ -215,6 +226,17 @@ export const dialogsCopy = {
     invContextCountOne: '上下文 {n} 条',
     invRagCount: '知识库 {n} 篇',
     invRagCountOne: '知识库 {n} 篇',
+    invPastCount: '历史调查 {n} 次',
+    invPastCountOne: '历史调查 {n} 次',
+    invFollowupLabel: '追问',
+    invFollowupPlaceholder: '例如：这个 IP 之后有没有登录成功？',
+    invFollowupHintAgentic: 'AI 会按你的问题继续查日志，再更新结论。',
+    invFollowupHintSingle: '根据这份结论和告警前后的日志回答，不会再查其他时间段。',
+    invFollowupSend: '发送',
+    invFollowupAsking: '回答中…',
+    invFollowupAsked: '追问：{q}',
+    invFollowupBack: '返回上一份结论',
+    invErrFollowup: '追问失败，请重试',
     invGeneratingReport: '正在生成报告…',
     invDownloaded: '已下载 {size}',
     invExportReport: '导出事件报告 (Markdown)',
@@ -351,6 +373,17 @@ export const dialogsCopy = {
     invContextCountOne: '1 context doc',
     invRagCount: '{n} runbook passages',
     invRagCountOne: '1 runbook passage',
+    invPastCount: '{n} past investigations',
+    invPastCountOne: '1 past investigation',
+    invFollowupLabel: 'Follow-up question',
+    invFollowupPlaceholder: 'For example: did this IP log in successfully afterwards?',
+    invFollowupHintAgentic: 'The AI searches the logs for your question, then updates the conclusion.',
+    invFollowupHintSingle: 'Answered from this conclusion and the logs around the alert. No other time range is searched.',
+    invFollowupSend: 'Ask',
+    invFollowupAsking: 'Answering…',
+    invFollowupAsked: 'Follow-up: {q}',
+    invFollowupBack: 'Back to the previous conclusion',
+    invErrFollowup: 'The follow-up failed. Try again.',
     invGeneratingReport: 'Generating the report…',
     invDownloaded: 'Downloaded {size}',
     invExportReport: 'Export the incident report (Markdown)',

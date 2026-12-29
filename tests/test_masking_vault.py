@@ -479,6 +479,9 @@ def test_nl2spl_correction_proposal_stays_masked(monkeypatch):
                          prior=[{"question": "q", "spl": "search index=auth"}])
     proposal = json.loads(out["correction_proposal"])
     assert proposal == {"title": "j***n 用 user 字段", "content": "查 j***n 时用 user"}
+    # after a troubleshooting turn there is no SPL to correct
+    out, _sent = _nl2spl(monkeypatch, "cloud", "search index=auth", prior=[{"question": "why", "spl": ""}])
+    assert "correction_proposal" not in out and "correction_of" not in out
 
 
 def test_mask_spl_covers_in_lists_eval_equality_and_known_values(vault):

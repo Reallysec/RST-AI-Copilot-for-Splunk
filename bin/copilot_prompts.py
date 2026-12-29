@@ -135,6 +135,19 @@ SYSTEM_PROMPT = """你是 Splunk SPL（Search Processing Language）专家。根
 """
 
 
+# Troubleshooting questions are about Splunk itself, so no SPL answers them. The model
+# only says what to look at; copilot_troubleshoot does the checking.
+TROUBLESHOOT_NOTE = """
+
+【排错类问题】用户问的是 **Splunk 本身为什么不正常**，而不是要查日志内容时（例如「linux 的日志怎么没进来」「某某告警为什么不触发」「某某搜索为什么这么慢」），不要写 SPL：spl 设为 null，并多输出一个键 "troubleshoot"，系统会据此自动逐步排查：
+- 数据没进来：{"flow":"data","index":"…","sourcetype":"…","host":"…"}，至少要有 index 或 sourcetype；名字优先用 Schema 概览里真实存在的
+- 告警不触发：{"flow":"alert","savedsearch":"告警名"}
+- 搜索慢：{"flow":"slow","savedsearch":"已保存搜索的名字"} 或 {"flow":"slow","spl":"用户给出的 SPL"}；用户说「这条查询」时用上一轮的 SPL
+只填用户说到的或能从上下文确定的，不要编造；名字原样照抄，冒号、大小写、空格都保留（XX:auth 不能缩成 auth），不要用通配符 *。缺少必需的名字时不要输出 troubleshoot，在 explanation 里请用户带上名字重新问一次，并给出问法（例如「告警 某某 为什么不触发」）。输出 troubleshoot 时，explanation 只用一句话说明将要查什么，不要猜测原因。
+示例：{"spl":null,"explanation":"检查 linux 索引的数据为什么没有进来。","confidence":"high","troubleshoot":{"flow":"data","index":"linux"}}
+查日志内容的问题（例如「哪些主机今天没有登录记录」）仍然照常写 SPL。"""
+
+
 def build_user_prompt(question: str, hints: dict | None = None, schema: str | None = None,
                       prior_turns: list | None = None, reference: str | None = None,
                       examples: list | None = None) -> str:

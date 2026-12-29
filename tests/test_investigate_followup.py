@@ -27,6 +27,7 @@ for _p in (os.path.join(_ROOT, "bin"), os.path.join(_ROOT, "bin", "lib")):
 
 import splunk.admin as admin  # noqa: E402
 
+import alert_investigation_core as core  # noqa: E402
 import copilot_investigate_handler as IH  # noqa: E402
 import copilot_time_anchor as ta  # noqa: E402
 
@@ -237,7 +238,6 @@ def test_followup_note_counts_back_from_now_and_names_the_alert_time():
 
 
 def test_followup_prompt_fences_alert_and_prior_as_data_and_the_question_as_the_task():
-    import alert_investigation_core as core
     p = core.build_followup_prompt('{"a": 1}', '{"summary": "s"}', "q?", "ctx-row", "auth")
     assert "UNTRUSTED-ALERT" in p and "PRIOR-CONCLUSION" in p and "ANALYST-QUESTION" in p and "UNTRUSTED-CONTEXT" in p
     assert p.index("PRIOR-CONCLUSION") < p.index("ANALYST-QUESTION")
@@ -341,3 +341,40 @@ def test_archive_read_endpoint_does_not_return_the_source_alert(monkeypatch):
     h.handleCreate({"result": res})
     rec = json.loads(res.data["record"])
     assert "source_alert" not in rec and rec["payload"]["summary"] == PRIOR["summary"]
+
+
+def test_an_answer_without_a_conclusion_is_asked_once_more(env, monkeypatch):
+    # A real model answered a follow-up with a bare {"spl": ...}: the dialog showed an empty conclusion.
+    env["store"]["rec-1"] = _stored()
+    answers, users = [{"spl": "index=x"}, {"summary": "ok"}], []
+
+    def chat(sk, system, user, cfg, **kw):
+        users.append(user)
+        return answers.pop(0), "requests", None
+    monkeypatch.setattr(IH.copilot_router, "chat_json", chat)
+    out = env["run"](op="followup", analysis_id="rec-1", question=QUESTION)
+    assert json.loads(out["analysis"])["summary"] == "ok"
+    assert users[1] == users[0] + core.NOT_A_CONCLUSION_NOTE
+
+    answers[:] = [{"spl": "index=x"}, {"summary": " "}]
+    with pytest.raises(Exception, match="did not return an investigation conclusion"):
+        env["run"](op="followup", analysis_id="rec-1", question=QUESTION)
+    assert len(env["records"]) == 1  # the failed one is not archived
+
+
+def test_followup_without_tools_is_told_so(env, monkeypatch):
+    env["store"]["rec-1"] = _stored()
+    env["run"](op="followup", analysis_id="rec-1", question=QUESTION)
+    assert core.FOLLOWUP_NO_TOOLS_NOTE in env["system"] and core.FOLLOWUP_TOOLS_NOTE not in env["system"]
+    assert env["kw"]["max_tokens"] == 4096
+    monkeypatch.setattr(IH, "load_llm_config", lambda sk: {"max_tokens": "8192"})
+    env["run"](op="followup", analysis_id="rec-1", question=QUESTION)
+    assert env["kw"]["max_tokens"] == 8192
+
+
+def test_a_single_pass_is_not_flagged_degraded(env, monkeypatch):
+    def chat(sk, system, user, cfg, **kw):
+        kw["fallback_user"]([])  # the agent engine failed, the requests engine answered
+        return {"summary": "ok"}, "requests", None
+    monkeypatch.setattr(IH.copilot_router, "chat_json", chat)
+    assert "degraded" not in json.loads(env["run"](alert=ALERT)["analysis"])

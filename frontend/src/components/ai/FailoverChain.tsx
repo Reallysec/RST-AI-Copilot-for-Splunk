@@ -3,7 +3,7 @@
 import { HugeiconsIcon } from '@hugeicons/react'
 import { AlertCircleIcon, CheckmarkCircle02Icon, PauseIcon, SquareLock02Icon } from '@hugeicons/core-free-icons'
 
-import { openUpgrade, useEntitlements } from '@/lib/entitlements'
+import { isBlocked, openUpgrade, useEntitlements } from '@/lib/entitlements'
 
 import { cn } from '@/lib/utils'
 import { useT } from '@/lib/i18n'
@@ -39,7 +39,8 @@ export function FailoverChain({ providers }: { providers: Provider[] }) {
   // 路由器按顺序试，第一个健康的就是「当前在用」。
   const activeIdx = providers.findIndex((p) => healthOf(p) === 'ok')
   const failing = enabled.filter((p) => healthOf(p) === 'failing').length
-  const canFailover = useEntitlements().can('llm_failover')
+  const { can, status } = useEntitlements()
+  const canFailover = can('llm_failover')
 
   return (
     <Frame dense className="h-full w-full min-w-0">
@@ -57,7 +58,7 @@ export function FailoverChain({ providers }: { providers: Provider[] }) {
               className="cursor-pointer gap-1"
             >
               <HugeiconsIcon icon={SquareLock02Icon} strokeWidth={2} aria-hidden="true" />
-              {t('chainLocked')}
+              {t(isBlocked(status) ? 'chainPaused' : 'chainLocked')}
             </Badge>
           )}
         </div>

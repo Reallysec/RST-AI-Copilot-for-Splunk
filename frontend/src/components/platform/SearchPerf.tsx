@@ -13,6 +13,7 @@ import { copyText } from '@/lib/clipboard'
 import { useT } from '@/lib/i18n'
 import { platformCopy } from '@/locales/platform'
 import { MetricGrid, type MetricCardData } from '@/components/shared/metric-grid'
+import { TroubleshootButton } from '@/components/platform/Troubleshoot'
 import { GatedButton } from '@/components/gated-button'
 import { Alert, AlertDescription } from '@/components/reui/alert'
 import { Badge } from '@/components/reui/badge'
@@ -120,9 +121,9 @@ export function SearchPerf() {
                   <TableHead className="w-auto">{t('perfColSpl')}</TableHead>
                   <TableHead className="w-16 text-right">{t('perfColRuns')}</TableHead>
                   <TableHead className="w-24 text-right">{t('perfColTotal')}</TableHead>
-                  <TableHead className="w-24 text-right">{t('perfColEff')}</TableHead>
+                  <TableHead className="w-32 text-right">{t('perfColEff')}</TableHead>
                   <TableHead className="w-40">{t('perfColSaved')}</TableHead>
-                  <TableHead className="w-24" />
+                  <TableHead className="w-36" />
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -176,11 +177,14 @@ function SlowRow({ row, open, onToggle }: { row: SlowSearch; open: boolean; onTo
         <TableCell className="truncate text-xs text-muted-foreground" title={row.savedsearch}>
           {row.savedsearch || t('perfAdhoc')}
         </TableCell>
-        <TableCell className="text-right">
-          <Button size="sm" variant="outline" onClick={() => void optimize()} disabled={busy}>
-            <HugeiconsIcon icon={busy ? Loading03Icon : SparklesIcon} strokeWidth={2} className={busy ? 'size-3.5 animate-spin' : 'size-3.5'} />
-            {busy ? t('perfOptimizing') : t('perfOptimize')}
-          </Button>
+        <TableCell>
+          <div className="flex items-center justify-end gap-1">
+            <TroubleshootButton iconOnly target={row.savedsearch ? { flow: 'slow', savedsearch: row.savedsearch } : { flow: 'slow', spl: row.spl }} />
+            <Button size="sm" variant="outline" onClick={() => void optimize()} disabled={busy}>
+              <HugeiconsIcon icon={busy ? Loading03Icon : SparklesIcon} strokeWidth={2} className={busy ? 'size-3.5 animate-spin' : 'size-3.5'} />
+              {busy ? t('perfOptimizing') : t('perfOptimize')}
+            </Button>
+          </div>
         </TableCell>
       </TableRow>
       {open && advice && (

@@ -190,9 +190,9 @@ export const licenseCopy = {
     secActivate: '激活',
     secBinding: '主机绑定',
 
-    noticeHeartbeatTitle: '许可证心跳丢失',
+    noticeHeartbeatTitle: '联系不上许可服务器',
     noticeHeartbeatDesc:
-      '许可证仍在有效期内，但与许可服务器的连接已中断。请检查本机网络或许可服务器状态；若失联持续超过离线宽限期，许可证将自动失效。',
+      '许可证仍在有效期内，但本机联系不上许可服务器的时间超过了离线宽限期，企业版功能已暂停。请检查本机到许可服务器的网络，连上后会自动恢复。',
     noticeNodeLimitTitle: '许可节点已用满',
     noticeNodeLimitDesc:
       '许可服务器拒绝激活本机：这份许可的 {n} 个节点已用满（搜索头集群的每个成员各算一个节点）。请联系技术支持提高上限，或注销一台不再使用的主机。',
@@ -352,9 +352,9 @@ export const licenseCopy = {
     secActivate: 'Activate',
     secBinding: 'Host binding',
 
-    noticeHeartbeatTitle: 'License heartbeat lost',
+    noticeHeartbeatTitle: 'License server unreachable',
     noticeHeartbeatDesc:
-      'The license is still within its term, but the connection to the license server has been lost. Check this host’s network and the license server. If it stays unreachable past the offline grace period, the license lapses.',
+      'The license is still within its term, but this host has not reached the license server for longer than the offline grace period, so Enterprise features are paused. Check the network from this host to the license server. They resume automatically once it is reachable.',
     noticeNodeLimitTitle: 'License node limit reached',
     noticeNodeLimitDesc:
       'The license server refused to activate this host: this license’s node limit ({n}) is used up (each search head cluster member counts as a node). Contact support to raise the limit, or deactivate a host that is no longer used.',

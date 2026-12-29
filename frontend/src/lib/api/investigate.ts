@@ -48,6 +48,12 @@ export interface InvestigateResponse {
   confidence: 'low' | 'medium' | 'high'
   context_count: number
   rag_chunks_used?: number
+  /** Earlier investigations of the same entity the model was shown. */
+  past_cases_used?: number
+  /** Archive id of this conclusion ('' / absent when archiving failed). */
+  analysis_id?: string
+  /** Set on the answer to a follow-up question. */
+  followup_question?: string
   degraded?: boolean
   /* set with degraded when the agentic turn failed and the simplified (requests)
      analysis answered: how many of the agent's searches it reused. */
@@ -94,7 +100,23 @@ export async function investigate(req: InvestigateRequest): Promise<InvestigateR
   const st = sourcetypeOf(req.alert)
   if (st) fields.sourcetype = st
   if (req.masking_mode) fields.masking_mode = req.masking_mode
-  const c = readEntry(await postForm('copilot_investigate', fields))
+  return readConclusion(readEntry(await postForm('copilot_investigate', fields)))
+}
+
+/** 对已有结论追问：回来的是合并了新证据的完整结论，summary 第一句直接回答问题。 */
+export async function investigateFollowup(prior: InvestigateResponse, question: string): Promise<InvestigateResponse> {
+  const { analysis_id, ...conclusion } = prior
+  return readConclusion(readEntry(await postForm('copilot_investigate', {
+    name: 'investigate',
+    op: 'followup',
+    question,
+    lang: getLang(),
+    // The archived record brings its alert along; without one, post the conclusion back.
+    ...(analysis_id ? { analysis_id } : { investigation: JSON.stringify(conclusion) }),
+  })))
+}
+
+function readConclusion(c: ReturnType<typeof readEntry>): InvestigateResponse {
   const r = parseJson<Partial<InvestigateResponse>>(c.analysis)
   if (!r) throw new Error('AI 返回的调查结论不是合法 JSON')
   return {
@@ -111,6 +133,7 @@ export async function investigate(req: InvestigateRequest): Promise<InvestigateR
     confidence: 'low',
     context_count: 0,
     ...r,
+    ...(c.analysis_id ? { analysis_id: String(c.analysis_id) } : {}),
   } as InvestigateResponse
 }
 

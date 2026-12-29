@@ -125,6 +125,7 @@ import { commonCopy } from '@/locales/common'
 import { resultCountKey } from '@/lib/resultCount'
 import { cn } from '@/lib/utils'
 import { apiErrorMessage } from '@/locales/errors'
+import { TroubleshootResult } from '@/components/platform/Troubleshoot'
 import { GenerationProgress } from '@/components/chat/generation-progress'
 
 type Phase = 'generating' | 'executing' | 'done' | 'error'
@@ -635,6 +636,10 @@ export function ChatPage() {
               correction: e.correction_proposal ?? null,
               correctionState: e.correction_proposal ? 'pending' : 'dismissed',
             })
+            if (e.troubleshoot) {
+              patch(id, { phase: 'done' })
+              return
+            }
             if (!e.dsl) {
               patch(id, {
                 phase: 'error',
@@ -1602,7 +1607,7 @@ ${turn.routing.reason}` : turn.index}
               )}
             </span>
           )}
-          {turn.gen && !turn.cached && (
+          {turn.gen && !turn.cached && !turn.gen.troubleshoot && (
             <Pill tone={confidenceTone(turn.gen.confidence)}>
               <span title={t('confidenceTitle')}>
                 {t('confidence', { level: confidenceLabel(t, turn.gen.confidence) })}
@@ -1658,7 +1663,8 @@ ${turn.routing.reason}` : turn.index}
           {turn.gen?.explanation && (
             <p className="text-15 leading-relaxed text-foreground">{turn.gen.explanation}</p>
           )}
-          {!!turn.gen?.solutions_used?.length && (
+          {turn.gen?.troubleshoot && <TroubleshootResult report={turn.gen.troubleshoot} />}
+          {!!turn.gen?.solutions_used?.length && !turn.gen.troubleshoot && (
             <p
               className="text-xs text-muted-foreground"
               title={turn.gen.solutions_used.map((s) => `${s.question} (${s.score})`).join('\n')}

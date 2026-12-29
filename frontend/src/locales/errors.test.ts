@@ -59,15 +59,17 @@ describe('apiErrorMessage', () => {
   })
 
   it('a truncated model reply says what to do, in the UI language', () => {
-    const cut = (advice: string) => ({
-      detail: '模型调用失败：LLM output truncated at max_tokens=4096 (finish_reason=length); ' + advice,
+    const cut = (advice: string, finish = 'length') => ({
+      detail: '模型调用失败：LLM output truncated at max_tokens=4096 (finish_reason=' + finish + '); ' + advice,
       code: 'llm_error',
-      params: { reason: 'LLM output truncated at max_tokens=4096 (finish_reason=length); ' + advice },
+      params: { reason: 'LLM output truncated at max_tokens=4096 (finish_reason=' + finish + '); ' + advice },
     })
     const off = cut('set Thinking mode to Off in AI settings, or use a non-reasoning model')
     const stuck = cut("this model's thinking cannot be switched off: use a non-reasoning model, or send less at once")
     setLang('zh')
     expect(apiErrorMessage(off)).toContain('思考模式')
+    // An empty answer counts as truncated whatever finish_reason the gateway sends.
+    expect(apiErrorMessage(cut('set Thinking mode to Off in AI settings', 'stop'))).toContain('思考模式')
     expect(apiErrorMessage(stuck)).toContain('关不掉')
     expect(apiErrorMessage(stuck)).not.toContain('LLM output')
     setLang('en')

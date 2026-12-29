@@ -35,6 +35,7 @@ MESSAGES_EN: dict[str, str] = {
     'llm_not_configured': 'The AI model is not configured yet ({missing} empty). Fill in the model endpoint and model name on the AI settings page.',
     'llm_api_key_missing': 'The AI model API key is not configured. Set it on the AI settings page, or set the RST_COPILOT_LLM_API_KEY environment variable.',
     'search_failed': 'The Splunk search failed: {reason}',
+    'troubleshoot_bad_target': 'Cannot troubleshoot "{value}": give the index, alert or search to look at. Names cannot contain the wildcard *.',
     'deploy_rejected': 'Splunk rejected this saved search: {reason}',
     'noise_no_backup': 'No noise-reduction backup for rule {rule}; nothing to revert',
     'advisor_no_backup': 'Saved search "{savedsearch}" has no backup to revert to (only searches rewritten from this page have one).',

@@ -7,6 +7,7 @@ import { HugeiconsIcon } from '@hugeicons/react'
 import { ArrowRight01Icon } from '@hugeicons/core-free-icons'
 
 import { LICENSE_BLOCKED_EVENT, type LicenseBlockedDetail } from '@/lib/api'
+import { revalidateEntitlements } from '@/lib/entitlements'
 import { UpgradeHost } from '@/components/license/upgrade-dialog'
 import { UpdateNotice } from '@/components/settings/UpdateNotice'
 import { syncHistoryFromServer } from '@/lib/history'
@@ -168,7 +169,11 @@ function LicenseBlockedBanner() {
   const [blocked, setBlocked] = useState<LicenseBlockedDetail | null>(null)
 
   useEffect(() => {
-    const h = (e: Event) => setBlocked((e as CustomEvent<LicenseBlockedDetail>).detail)
+    const h = (e: Event) => {
+      setBlocked((e as CustomEvent<LicenseBlockedDetail>).detail)
+      // The license lapsed after the page loaded: let the locks follow.
+      revalidateEntitlements()
+    }
     window.addEventListener(LICENSE_BLOCKED_EVENT, h)
     return () => window.removeEventListener(LICENSE_BLOCKED_EVENT, h)
   }, [])

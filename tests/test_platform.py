@@ -77,3 +77,104 @@ def test_interpret_fallback_orders_fail_first():
     fb = cp.fallback_interpretation(problems)
     assert [a["title"] for a in fb["actions"]] == ["B", "A"]
     assert fb["actions"][1]["how"]  # advice missing → generic line, never empty
+
+
+def _rows(*rows):
+    return lambda _spl: list(rows)
+
+
+def test_forwarders_silent_share_decides_and_names_stay_out_of_the_summary():
+    def fwd(silent, total):
+        return {"host": "web-1", "silent_min": "120", "is_silent": "1" if silent else "0",
+                "silent": str(silent), "total": str(total)}
+    assert cp.check_forwarders(_rows(), cp.DEFAULTS)["verdict"] == "ok"  # no forwarders is not a fault
+    assert cp.check_forwarders(_rows(fwd(0, 4)), cp.DEFAULTS)["verdict"] == "ok"
+    warn = cp.check_forwarders(_rows(fwd(1, 4)), cp.DEFAULTS)
+    assert warn["verdict"] == "warn" and cp.check_forwarders(_rows(fwd(2, 4)), cp.DEFAULTS)["verdict"] == "fail"
+    # The summary reaches the LLM as free text, where a host name cannot be masked.
+    assert "web-1" not in warn["summary"] and warn["detail"]["silent_forwarders"][0]["host"] == "web-1"
+
+
+def test_index_queues_point_at_the_last_blocked_one():
+    def q(name, pct):
+        return {"host": "i", "name": name, "samples": "120", "blocked_pct": str(pct)}
+    r = cp.check_index_queues(_rows(q("parsingqueue", 60), q("typingqueue", 40), q("indexqueue", 0)), cp.DEFAULTS)
+    assert r["verdict"] == "fail" and r["advice"].startswith("阻塞从 typingqueue 开始")
+    r = cp.check_index_queues(_rows(q("parsingqueue", 12), q("indexqueue", 11)), cp.DEFAULTS)
+    assert r["verdict"] == "warn" and "写盘" in r["advice"]
+    assert cp.check_index_queues(_rows(q("aggqueue", 3)), cp.DEFAULTS)["verdict"] == "ok"
+    assert cp.check_index_queues(_rows(), cp.DEFAULTS)["verdict"] == "unknown"
+
+
+def test_disk_space_fails_below_splunks_own_floor():
+    def part(avail_mb, cap_mb=1e6):
+        return {"splunk_server": "i", "mount_point": "/", "capacity": str(cap_mb), "available": str(avail_mb),
+                "free_pct": str(avail_mb / cap_mb * 100)}
+    for mb, cap, want in ((5e5, 1e6, "ok"), (1e5, 1e6, "warn"), (4e4, 1e6, "fail"), (4e3, 1e4, "fail")):
+        assert cp.check_disk_space(_rows(part(mb, cap)), cp.DEFAULTS)["verdict"] == want, mb
+
+
+def test_search_concurrency_against_this_hosts_limit():
+    rest = _rest({"search-concurrency": _entry({"max_hist_searches": 10}), "server/info": _entry({"host": "sh-1"})})
+    seen = []
+
+    def search(p95, peak):
+        def run(spl):
+            seen.append(spl)
+            return [{"samples": "100", "peak": str(peak), "p95": str(p95), "at_limit": "5"}]
+        return run
+    # A short peak is normal; what counts is being near the limit most of the time.
+    assert cp.check_search_concurrency(rest, search(3, 10), cp.DEFAULTS)["verdict"] == "ok"
+    assert cp.check_search_concurrency(rest, search(8, 10), cp.DEFAULTS)["verdict"] == "warn"
+    assert cp.check_search_concurrency(rest, search(10, 10), cp.DEFAULTS)["verdict"] == "fail"
+    assert 'host="sh-1"' in seen[0]
+    odd = _rest({"search-concurrency": _entry({"max_hist_searches": 10}), "server/info": _entry({"host": 'a" OR "b'})})
+    assert cp.check_search_concurrency(odd, search(3, 3), cp.DEFAULTS)["verdict"] == "unknown"
+
+
+def test_datamodel_acceleration():
+    def rest(*models):
+        return lambda _p: {"entry": [{"name": "tstats:DM_CIM_" + n, "content": {
+            "summary.id": "DM_CIM_" + n, "summary.complete": c, "summary.last_error": e}} for n, c, e in models]}
+    assert cp.check_datamodel_accel(rest(), cp.DEFAULTS)["verdict"] == "ok"
+    assert cp.check_datamodel_accel(rest(("Web", 1, "")), cp.DEFAULTS)["verdict"] == "ok"
+    r = cp.check_datamodel_accel(rest(("Web", 1, ""), ("Endpoint", 0.3, "")), cp.DEFAULTS)
+    assert r["verdict"] == "warn" and r["detail"]["models"][0] == {
+        "model": "CIM_Endpoint", "complete_pct": 30.0, "size_mb": 0.0, "last_error": ""}
+    assert cp.check_datamodel_accel(rest(("Web", 1, "disk full")), cp.DEFAULTS)["verdict"] == "warn"
+
+
+def test_disk_space_headline_is_the_partition_that_fails():
+    big = {"splunk_server": "a", "mount_point": "/", "capacity": "1000000", "available": "120000", "free_pct": "12"}
+    small = {"splunk_server": "b", "mount_point": "/opt", "capacity": "10000", "available": "4096", "free_pct": "41"}
+    r = cp.check_disk_space(_rows(big, small), cp.DEFAULTS)
+    assert r["verdict"] == "fail" and "41%" in r["summary"] and r["detail"]["partitions"][0]["mount"] == "/opt"
+    boot = {"splunk_server": "a", "mount_point": "/boot", "capacity": "1000", "available": "700", "free_pct": "70"}
+    assert cp.check_disk_space(_rows(boot), cp.DEFAULTS)["verdict"] == "ok"  # too small to ever meet the floor
+
+
+def test_english_report_has_no_chinese_left(monkeypatch):
+    # Every branch the demo reaches, its failures, and the English fallback reading.
+    import inspect
+    import re
+    import textwrap
+    reports, real = [], cp.run_all
+    monkeypatch.setattr(cp, "run_all", lambda *a, **k: (reports.append(real(*a, **{**k, "lang": "en"})), real(*a, **k))[1])
+    cp.demo()
+    assert len(reports) == 2 and "en" not in reports[0]["checks"][0]
+    for rep in reports:
+        text = repr(rep["checks"]) + repr(cp.fallback_interpretation(cp.problem_checks(rep), "en"))
+        assert not re.search(r"[一-鿿，。：（）]", text), text
+    # Branches the demo does not reach: no English pair may contain Chinese.
+    import ast
+    for node in ast.walk(ast.parse(textwrap.dedent(inspect.getsource(cp)))):
+        for kw in getattr(node, "keywords", []):
+            if kw.arg == "en":
+                bad = [n.value for n in ast.walk(kw.value) if isinstance(n, ast.Constant)
+                       and isinstance(n.value, str) and re.search(r"[一-鿿]", n.value)]
+                assert not bad, bad
+
+
+def test_runbook_lookup_uses_both_languages():
+    q = cp.retrieval_query([{"id": "disk_space", "title": "Disk space", "summary": "Partitions low on space: 1."}])
+    assert "磁盘空间" in q and "Disk space" in q and "Partitions low" in q

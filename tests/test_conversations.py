@@ -73,13 +73,13 @@ class TestPriorTurnsMeta:
         assert meta["used"] == 1
         assert turns[0]["question"] == "x" * 9000
 
-    def test_rows_without_spl_ignored(self, monkeypatch):
-        rows = [{"thread_id": "t", "question": "a", "spl": "", "ts": 0},
-                {"thread_id": "t", "question": "b", "spl": "real", "ts": 1}]
+    def test_turns_without_spl_count_rows_without_question_do_not(self, monkeypatch):
+        rows = [{"thread_id": "t", "question": "a", "spl": "", "ts": 0},  # a troubleshooting turn
+                {"thread_id": "t", "question": "b", "spl": "real", "ts": 1}, {"thread_id": "t", "ts": 2}]
         monkeypatch.setattr(conv, "_query", lambda *a, **k: rows)
         turns, meta = conv.prior_turns_with_meta("sk", "t")
-        assert meta["available"] == 1
-        assert turns[0]["question"] == "b"
+        assert meta["available"] == 2
+        assert [t["question"] for t in turns] == ["a", "b"]
 
 
 class TestUserScopingReachesTheStore:

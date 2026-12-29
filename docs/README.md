@@ -101,6 +101,7 @@ agentic stack (`splunklib.ai` + langchain) is vendored:
 | `[baseline]` | `schedule_enabled` (default 0). |
 | `[reports]` | `language` = `zh` \| `en` for scheduled report archives (default `zh`; manual reports follow the UI language). |
 | `[limits]` | `agentic_index_whitelist` (CSV; empty = unrestricted). |
+| `[investigate]` | `auto_context` (default 1): before an investigation the app looks up the alert entity's logs (±30 min), earlier investigations and knowledge-base passages. |
 
 ---
 

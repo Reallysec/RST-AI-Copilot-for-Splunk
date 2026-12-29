@@ -33,6 +33,7 @@ died on process A is unknown to process B until KV says so.
 """
 
 import logging
+import os
 import sys
 import time
 
@@ -53,6 +54,33 @@ _breakers: dict[str, dict] = {}  # provider_id -> {"failures": int, "opened_at":
 # (auth/bad_json/config) should NOT trip the breaker or fail over — retrying/
 # switching won't help and they're the operator's problem, not an outage.
 _OUTAGE_CATEGORIES = frozenset({"timeout", "transport", "server", "rate_limit"})
+
+
+# The caller's system prompt describes the tools; the requests engine has none.
+# Without this a real model answered with raw tool-call markup, which is not JSON,
+# so the fallback failed as well.
+NO_TOOLS_NOTE = """
+
+【工具现已不可用】上文提到的工具这次都不能调用。不要输出任何工具调用，直接依据已给出的材料，按要求的 JSON 格式作答；证据不足就如实说明。"""
+
+
+def _one_line(e: BaseException) -> str:
+    """The error, plus the root cause and where it was raised when it wraps one."""
+    root, seen = e, {id(e)}
+    while True:
+        group = getattr(root, "exceptions", None)  # anyio wraps errors in an ExceptionGroup
+        inner = (group[0] if group else None) or root.__cause__ or (
+            None if root.__suppress_context__ else root.__context__)
+        if inner is None or id(inner) in seen:
+            break
+        root = inner
+        seen.add(id(root))
+    tb, where = root.__traceback__, ""
+    while tb is not None:
+        where = f" at {os.path.basename(tb.tb_frame.f_code.co_filename)}:{tb.tb_lineno}"
+        tb = tb.tb_next
+    cause = "" if root is e else f" (caused by {type(root).__name__}: {str(root)[:200]})"
+    return " ".join(f"{type(e).__name__}: {str(e)[:300]}{cause}{where}".split())
 
 
 def _breaker(pid: str) -> dict:
@@ -113,7 +141,10 @@ def _try_one(session_key, system, user, cfg, max_tokens, timeout_seconds, tools,
                 logger.warning("agentic path: provider %s hung (%s), failing over",
                                cfg.get("_provider_id", "primary"), e)
                 raise
-            logger.exception("agentic path failed, falling back to requests")
+            # One line: splunkd files every stderr line as an ERROR, so tracebacks
+            # from a rate-limited provider turned the platform check-up red.
+            logger.warning("agentic path failed, falling back to requests: %s", _one_line(e))
+            logger.debug("agentic path traceback", exc_info=True)
             timed_out = isinstance(e, LLMError) and e.category == "timeout"
             # A slow model that fails late (e.g. invalid JSON after ~2 min of
             # reasoning) has burned the budget as surely as a timeout has.
@@ -131,6 +162,9 @@ def _try_one(session_key, system, user, cfg, max_tokens, timeout_seconds, tools,
                     user = fallback_user(list(trace_out or [])) or user
                 except Exception:
                     logger.exception("fallback_user hook failed; using the original prompt")
+
+            if tools:
+                system += NO_TOOLS_NOTE
 
     client = make_client(cfg, max_tokens=max_tokens, timeout_seconds=timeout_seconds)
     if agentic_spent_budget:

@@ -9,6 +9,7 @@ import { useGate } from '@/lib/gate'
 import { api, type ApiError, DEFAULT_REVIEW_STATUSES, type IncidentReport, type InvestigateResponse, type NotableUrgency, type ReviewStatus, type Ticket } from '@/lib/api'
 import { Dialog, DialogContent, DialogHeader, DialogFooter, DialogTitle } from '@/components/ui/dialog'
 import { Button } from '@/components/ui/button'
+import { Textarea } from '@/components/ui/textarea'
 import { NavDropdownAction, NavDropdownGeneric } from '@/components/NavDropdown'
 import { LabelMono, Pill } from '@/components/ui/Pill'
 import { Badge } from '@/components/reui/badge'
@@ -109,6 +110,12 @@ export function InvestigationDialog({
   const [data, setData] = useState<InvestigateResponse | null>(null)
   const [stages, setStages] = useState<InvestigateStageEvent[]>([])
   const [reqKey, setReqKey] = useState(0)
+  // 追问：每次回答都是一份更新后的完整结论，之前的压栈，可以退回去看。
+  const [earlier, setEarlier] = useState<InvestigateResponse[]>([])
+  const [asking, setAsking] = useState(false)
+  const [askError, setAskError] = useState<string | null>(null)
+  const runRef = useRef(0) // a late answer must not land on another alert's dialog
+  const bodyRef = useRef<HTMLDivElement>(null)
   const [reportPhase, setReportPhase] = useState<ReportPhase>('idle')
   const [reportSize, setReportSize] = useState<number>(0)
   const [reportError, setReportError] = useState<string | null>(null)
@@ -123,7 +130,10 @@ export function InvestigationDialog({
   const delegated = !!onDispoChange
   const [localDispo, setLocalDispo] = useState<TriageStatus | null>(null)
   const dispo = delegated ? dispoProp ?? null : localDispo
-  const dispoKey = data ? investigationKey(index, data) : null
+  // The mark and the ticket belong to the case: a follow-up that reorders the
+  // affected assets must not move them to another key.
+  const caseData = earlier[0] ?? data
+  const dispoKey = caseData ? investigationKey(index, caseData) : null
   // 发送报告到飞书 (cloud doc + group).
   const [feishuState, setFeishuState] = useState<'idle' | 'sending' | 'done' | 'error'>('idle')
   const [feishuMsg, setFeishuMsg] = useState<string | null>(null)
@@ -137,7 +147,7 @@ export function InvestigationDialog({
   const [ticketState, setTicketState] = useState<'idle' | 'sending' | 'done' | 'error'>('idle')
   const [ticket, setTicket] = useState<Ticket | null>(null)
   const [ticketErr, setTicketErr] = useState<string | null>(null)
-  const ticketRef = data ? 'inv-' + investigationKey(index, data) : ''
+  const ticketRef = caseData ? 'inv-' + investigationKey(index, caseData) : ''
   useEffect(() => {
     if (!ticketRef) return
     let alive = true
@@ -162,6 +172,8 @@ export function InvestigationDialog({
     // fills it again if this conclusion already has a ticket.
     setTicketState('idle'); setTicket(null); setTicketErr(null)
     setCopied(false); setCopyError(null)
+    runRef.current += 1
+    setEarlier([]); setAsking(false); setAskError(null)
     if (!open || !alertDoc) { setLoading(false); return }
     let alive = true
     setStages([
@@ -174,6 +186,30 @@ export function InvestigationDialog({
       .catch((e) => { if (alive) { setError((e as ApiError).message || t('invErrInvestigate')); setLoading(false) } })
     return () => { alive = false }
   }, [open, alertDoc, resultSpl, index, windowMinutes, reqKey, t])
+
+  /** Show another conclusion of the same case: what was sent or exported was the other one. */
+  function showConclusion(next: InvestigateResponse, stack: InvestigateResponse[]) {
+    setData(next); setEarlier(stack); setAskError(null)
+    setReportPhase('idle'); setReportSize(0); setReportError(null)
+    setNotifyState('idle'); setNotifyMsg(null)
+    setFeishuState('idle'); setFeishuMsg(null)
+    setCopied(false); setCopyError(null)
+    bodyRef.current?.scrollTo({ top: 0 })
+  }
+
+  async function onAsk(question: string) {
+    if (!data || asking) return
+    const run = runRef.current
+    setAsking(true); setAskError(null)
+    try {
+      const next = await api.investigateFollowup(data, question)
+      if (run === runRef.current) showConclusion(next, [...earlier, data])
+    } catch (e) {
+      if (run === runRef.current) setAskError((e as ApiError).message || t('invErrFollowup'))
+    } finally {
+      if (run === runRef.current) setAsking(false)
+    }
+  }
 
   // Load any existing team disposition for the investigated subject. Skipped
   // when the caller owns it — its value is already the authoritative one.
@@ -374,7 +410,7 @@ export function InvestigationDialog({
             </>
           }</div>
         </DialogHeader>
-        <div className="flex-1 min-h-0 space-y-4 overflow-auto px-6 py-5">
+        <div ref={bodyRef} className="flex-1 min-h-0 space-y-4 overflow-auto px-6 py-5">
           {loading && <LoadingBlock stages={stages} />}
           {error && (
             <ErrorBlock
@@ -384,7 +420,30 @@ export function InvestigationDialog({
           )}
           {!loading && !error && data && (
             <>
+              {data.followup_question && earlier.length > 0 && (
+                <div className="flex items-start justify-between gap-3">
+                  <p className="min-w-0 text-13 leading-[1.55] break-words text-fg-muted">
+                    {t('invFollowupAsked', { q: data.followup_question })}
+                  </p>
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    className="shrink-0"
+                    disabled={asking}
+                    onClick={() => showConclusion(earlier[earlier.length - 1], earlier.slice(0, -1))}
+                  >
+                    {t('invFollowupBack')}
+                  </Button>
+                </div>
+              )}
               <InvestigationContent data={data} />
+              <FollowupBox
+                key={earlier.length}
+                asking={asking}
+                error={askError}
+                hint={t(data.agentic ? 'invFollowupHintAgentic' : 'invFollowupHintSingle')}
+                onAsk={(q) => void onAsk(q)}
+              />
               <InvestigationNextSteps
                 dispo={dispo}
                 onChangeDispo={onChangeDispo}
@@ -668,6 +727,50 @@ function InvestigationNextSteps({
   )
 }
 
+function FollowupBox({ asking, error, hint, onAsk }: {
+  asking: boolean
+  error: string | null
+  hint: string
+  onAsk: (question: string) => void
+}) {
+  const t = useT(dialogsCopy)
+  const gate = useGate('write')
+  const [question, setQuestion] = useState('')
+  const ready = question.trim().length > 0 && !asking && gate.allowed
+  return (
+    <form
+      className="space-y-2"
+      onSubmit={(e) => { e.preventDefault(); if (ready) onAsk(question.trim()) }}
+    >
+      <label htmlFor="inv-followup"><LabelMono>{t('invFollowupLabel')}</LabelMono></label>
+      <Textarea
+        id="inv-followup"
+        value={question}
+        maxLength={2000}
+        rows={2}
+        disabled={asking}
+        placeholder={t('invFollowupPlaceholder')}
+        aria-describedby="inv-followup-hint"
+        onChange={(e) => setQuestion(e.target.value)}
+        onKeyDown={(e) => {
+          // Enter sends, Shift+Enter breaks the line; an IME's Enter only picks a word.
+          if (e.key !== 'Enter' || e.shiftKey || e.nativeEvent.isComposing) return
+          e.preventDefault()
+          if (ready) onAsk(question.trim())
+        }}
+      />
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <span id="inv-followup-hint" className="text-12 text-fg-muted">{hint}</span>
+        <GatedButton gate="write" type="submit" size="sm" variant="outline" className="rounded-full" disabled={!ready}>
+          {asking && <HugeiconsIcon icon={Loading03Icon} strokeWidth={2} className="size-3.5 animate-spin" />}
+          {t(asking ? 'invFollowupAsking' : 'invFollowupSend')}
+        </GatedButton>
+      </div>
+      {error && <p role="alert" className="text-12 break-words text-destructive">{error}</p>}
+    </form>
+  )
+}
+
 export function InvestigationContent({ data }: { data: InvestigateResponse }) {
   const t = useT(dialogsCopy)
   const sources = retrievalSources(t, data)
@@ -799,7 +902,7 @@ export function InvestigationContent({ data }: { data: InvestigateResponse }) {
   )
 }
 
-/** 「上下文 N 条 · 知识库 M 篇」；两样都没有时返回空串。 */
+/** 「上下文 N 条 · 知识库 M 篇 · 历史调查 K 次」；都没有时返回空串。 */
 function retrievalSources(t: Translate<DialogsKey>, data: InvestigateResponse): string {
   const parts: string[] = []
   if (typeof data.context_count === 'number') {
@@ -808,10 +911,13 @@ function retrievalSources(t: Translate<DialogsKey>, data: InvestigateResponse): 
   if (data.rag_chunks_used && data.rag_chunks_used > 0) {
     parts.push(t(data.rag_chunks_used === 1 ? 'invRagCountOne' : 'invRagCount', { n: data.rag_chunks_used }))
   }
+  if (data.past_cases_used && data.past_cases_used > 0) {
+    parts.push(t(data.past_cases_used === 1 ? 'invPastCountOne' : 'invPastCount', { n: data.past_cases_used }))
+  }
   return parts.join(' · ')
 }
 
-function TraceSection({
+export function TraceSection({
   trace,
   total,
   sources,

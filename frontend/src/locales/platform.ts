@@ -35,6 +35,10 @@ export type PlatformKey =
   | 'aiRagUsedOne'
   | 'aiDegraded'
   | 'aiThinking'
+  | 'aiDig'
+  | 'aiDigging'
+  | 'aiTrace'
+  | 'aiTraceOne'
   | 'tabCheckup'
   | 'tabPerf'
   | 'perfKpiTotal'
@@ -73,6 +77,19 @@ export type PlatformKey =
   | 'perfRisks'
   | 'perfWhy'
   | 'perfSummary'
+  | 'tabTroubleshoot'
+  | 'tsFlowData'
+  | 'tsFlowAlert'
+  | 'tsFlowSlow'
+  | 'tsIndex'
+  | 'tsIndexPick'
+  | 'tsHost'
+  | 'tsAlert'
+  | 'tsSlow'
+  | 'tsRun'
+  | 'tsAction'
+  | 'tsRunning'
+  | 'tsErr'
 
 export const platformCopy = {
   zh: {
@@ -93,6 +110,10 @@ export const platformCopy = {
     errInterpret: '解读失败',
     aiRead: 'AI 解读',
     aiReading: '解读中…',
+    aiDig: '深入查证',
+    aiDigging: '查证中…',
+    aiTrace: '查证过程 · {n} 步',
+    aiTraceOne: '查证过程 · {n} 步',
     recheck: '重新体检',
     runCheckup: '开始体检',
     checking: '体检中…',
@@ -154,6 +175,19 @@ export const platformCopy = {
     perfRisks: '风险',
     perfWhy: '改了什么',
     perfSummary: '这条搜索在做什么',
+    tabTroubleshoot: '排错',
+    tsFlowData: '数据没进来',
+    tsFlowAlert: '告警不触发',
+    tsFlowSlow: '搜索慢',
+    tsIndex: '索引',
+    tsIndexPick: '选择索引',
+    tsHost: '主机（可选）',
+    tsAlert: '告警名称',
+    tsSlow: '搜索名称或 SPL',
+    tsRun: '开始排查',
+    tsAction: '排查',
+    tsRunning: '排查中…',
+    tsErr: '排查失败',
   },
   en: {
     title: 'Platform health',
@@ -173,6 +207,10 @@ export const platformCopy = {
     errInterpret: 'Could not interpret',
     aiRead: 'AI read',
     aiReading: 'Reading…',
+    aiDig: 'Dig deeper',
+    aiDigging: 'Searching…',
+    aiTrace: 'How it checked · {n} steps',
+    aiTraceOne: 'How it checked · 1 step',
     recheck: 'Run again',
     runCheckup: 'Run checkup',
     checking: 'Checking…',
@@ -234,5 +272,18 @@ export const platformCopy = {
     perfRisks: 'Risks',
     perfWhy: 'What changed',
     perfSummary: 'What this search does',
+    tabTroubleshoot: 'Troubleshoot',
+    tsFlowData: 'Data not arriving',
+    tsFlowAlert: 'Alert not firing',
+    tsFlowSlow: 'Slow search',
+    tsIndex: 'Index',
+    tsIndexPick: 'Select an index',
+    tsHost: 'Host (optional)',
+    tsAlert: 'Alert name',
+    tsSlow: 'Search name or SPL',
+    tsRun: 'Find the cause',
+    tsAction: 'Troubleshoot',
+    tsRunning: 'Checking…',
+    tsErr: 'Troubleshooting failed',
   },
 } satisfies Bundle<PlatformKey>

@@ -57,6 +57,7 @@ export type AuditKey =
   | 'actDetectionRuleCopilot'
   | 'actBaseline'
   | 'actPlatformCheckup'
+  | 'actPlatformTroubleshoot'
   | 'actPlatformInterpret'
   | 'actFieldDict'
   | 'actKibanaLink'
@@ -156,6 +157,7 @@ export const auditCopy = {
     actDetectionRuleCopilot: '检测规则助手',
     actBaseline: '基线巡检',
     actPlatformCheckup: '平台体检',
+    actPlatformTroubleshoot: '排错向导',
     actPlatformInterpret: '体检解读',
     actFieldDict: '字段字典',
     actKibanaLink: 'Splunk 跳转',
@@ -253,6 +255,7 @@ export const auditCopy = {
     actDetectionRuleCopilot: 'Detection rule copilot',
     actBaseline: 'Baseline run',
     actPlatformCheckup: 'Platform checkup',
+    actPlatformTroubleshoot: 'Guided troubleshooting',
     actPlatformInterpret: 'Checkup readout',
     actFieldDict: 'Field dictionary',
     actKibanaLink: 'Splunk hand-off',
@@ -324,6 +327,7 @@ export const ACTION_KEY: Record<string, AuditKey> = {
   detection_rule_copilot: 'actDetectionRuleCopilot',
   baseline: 'actBaseline',
   platform_checkup: 'actPlatformCheckup',
+  platform_troubleshoot: 'actPlatformTroubleshoot',
   platform_interpret: 'actPlatformInterpret',
   field_dict: 'actFieldDict',
   kibana_link: 'actKibanaLink',

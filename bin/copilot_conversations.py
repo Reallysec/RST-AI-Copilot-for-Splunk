@@ -104,7 +104,7 @@ def prior_turns_with_meta(session_key, thread_id, limit=MAX_PRIOR_TURNS,
     rows = [r for r in rows if isinstance(r, dict)]
     rows.sort(key=lambda r: r.get("ts", 0))
     all_turns = [{"question": r.get("question", ""), "spl": r.get("spl", "")}
-                 for r in rows if r.get("spl")]
+                 for r in rows if r.get("question")]  # a troubleshooting turn has no SPL
     available = len(all_turns)
 
     # Stage 1: cap to the most recent `limit` turns.

@@ -52,8 +52,9 @@ def test_run_spl_traces_executed_spl_rows_step_and_ms(tools_mod, monkeypatch):
     assert r["spl"] == "search index=main src_ip=10.0.0.x | stats count"  # what actually ran
     assert r["row_count"] == 20 and r["truncated"] is True  # capped at RUN_SPL_CAP
     assert r["step"] == 1 and isinstance(r["ms"], int)
-    # Only the <=5 (masked) rows the model was handed — kept for the fallback.
-    assert r["evidence"] == out["rows"] and len(r["evidence"]) == 5
+    # Exactly the (masked) rows the model was handed — kept for the fallback.
+    assert r["evidence"] == out["rows"] and len(r["evidence"]) == 20
+    assert "first 20 rows only" in out["note"]
 
 
 def test_run_spl_guard_refusal_is_traced_as_refused(tools_mod, monkeypatch):
@@ -421,3 +422,48 @@ def test_run_spl_hints_list_indexes_on_empty_index_less_search(tools_mod, monkey
     rows.append({"a": 1})
     out = json.loads(tools_mod.run_spl(_Ctx(), "sourcetype=proxy:web"))
     assert out == {"ok": True, "row_count": 1, "rows": [{"a": 1}]}
+
+
+def test_run_spl_cuts_long_rows_to_what_fits_and_says_so(tools_mod, monkeypatch):
+    _capture(tools_mod, monkeypatch)
+    monkeypatch.setattr(tools_mod, "_rows", lambda ctx, q, n: [{"_raw": "x" * 700}] * 12)
+    out = json.loads(tools_mod.run_spl(_Ctx(), "index=main"))
+    assert (out["row_count"], len(out["rows"])) == (12, 8) and "first 8 rows only" in out["note"]
+    monkeypatch.setattr(tools_mod, "_rows", lambda ctx, q, n: [{"_raw": "x" * 9000}] * 12)
+    assert len(json.loads(tools_mod.run_spl(_Ctx(), "index=main"))["rows"]) == 5  # never fewer than before
+    monkeypatch.setattr(tools_mod, "_rows", lambda ctx, q, n: [{"a": 1}] * 3)
+    assert "note" not in json.loads(tools_mod.run_spl(_Ctx(), "index=main"))
+
+
+def test_requests_fallback_is_told_the_tools_are_gone(monkeypatch):
+    # Left with a prompt that describes tools, a real model answered with raw tool-call markup.
+    def agentic(sk, system, user, cfg, **k):
+        raise copilot_router.LLMError("down", category="server", retryable=True)
+
+    _fallback_env(monkeypatch, agentic)
+    systems = []
+    client = FakeClient()
+    client.chat_json = lambda system, user: systems.append(system) or {"ok": True}
+    monkeypatch.setattr("copilot_config.make_client", lambda *a, **k: client)
+    copilot_router.chat_json("sk", "sys", "u", {}, tools=True)
+    copilot_router.chat_json("sk", "sys", "u", {}, tools=False)
+    assert systems[0].endswith(copilot_router.NO_TOOLS_NOTE) and copilot_router.NO_TOOLS_NOTE not in systems[1]
+
+
+def test_a_failed_agent_run_logs_one_line_with_its_root_cause(monkeypatch, caplog):
+    # splunkd files every stderr line as an ERROR: a traceback counted as 100+ of them.
+    def agentic(sk, system, user, cfg, **k):
+        try:
+            raise ConnectionError("Error 429\nslow down")
+        except ConnectionError as inner:
+            raise copilot_router.LLMError("model call failed", category="server", retryable=True) from inner
+
+    _fallback_env(monkeypatch, agentic)
+    with caplog.at_level("INFO", logger=copilot_router.logger.name):
+        copilot_router.chat_json("sk", "s", "u", {}, tools=False)
+    (rec,) = [r for r in caplog.records if "agentic path failed" in r.getMessage()]
+    msg = rec.getMessage()
+    assert rec.exc_info is None and "\n" not in msg
+    assert "model call failed" in msg and "ConnectionError: Error 429 slow down" in msg and "test_investigate_trace.py:" in msg
+    grouped = ExceptionGroup("unhandled errors in a TaskGroup", [ValueError("real reason")])
+    assert "ValueError: real reason" in copilot_router._one_line(grouped)

@@ -70,14 +70,15 @@ def _int(v):
         return 0
 
 
-def oneshot(session_key, spl, count=0, earliest=None, latest=None, timeout=None):
+def oneshot(session_key, spl, count=0, earliest=None, latest=None, timeout=None, max_time=None):
     """Blocking oneshot search → list[dict]. Raises on transport/JSON error.
     `earliest`/`latest` are Splunk time modifiers (`-30d@d`, epoch, ISO) applied
     as the job's time bounds — they cover generating commands too, which an
     in-SPL `earliest=` would not. A oneshot returns only the fields the SPL
     names (search mode doesn't change that, measured on 10.4.1): end the SPL
     with `| fields *` to get search-time KV. `timeout` (seconds) bounds the
-    wait for splunkd; past it the call raises."""
+    wait for splunkd; past it the call raises. `max_time` (seconds) makes Splunk
+    finalize the search itself and return what it has found by then."""
     postargs = {
         "search": spl,
         "exec_mode": "oneshot",
@@ -88,6 +89,8 @@ def oneshot(session_key, spl, count=0, earliest=None, latest=None, timeout=None)
         postargs["earliest_time"] = str(earliest)
     if latest:
         postargs["latest_time"] = str(latest)
+    if max_time:
+        postargs["max_time"] = str(max_time)
     _resp, content = rest.simpleRequest(
         f"/servicesNS/nobody/{APP_NAME}/search/jobs",
         sessionKey=session_key,

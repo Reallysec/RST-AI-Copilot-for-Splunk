@@ -24,6 +24,11 @@ export type UpgradeKey =
   | 'importLicense'
   | 'compare'
   | 'contactSales'
+  | 'blockedFeature'
+  | 'blockedGeneric'
+  | 'blockedNote'
+  | 'viewLicense'
+  | 'importNew'
   | 'fName_agentic_investigation'
   | 'fDesc_agentic_investigation'
   | 'fName_incident_report'
@@ -63,6 +68,11 @@ export const upgradeCopy: Bundle<UpgradeKey> = {
     importLicense: '导入许可',
     compare: '查看版本对比',
     contactSales: '联系销售',
+    blockedFeature: '{feature}已停用',
+    blockedGeneric: '企业版功能已停用',
+    blockedNote: '开源版功能不受影响，照常使用。',
+    viewLicense: '查看许可状态',
+    importNew: '导入新许可',
     fName_agentic_investigation: '自主调查',
     fDesc_agentic_investigation: '模型自己多轮跑 SPL 取证，查到哪里追到哪里，给出时间线、ATT&CK 映射和处置建议。',
     fName_incident_report: '事件报告',
@@ -100,6 +110,11 @@ export const upgradeCopy: Bundle<UpgradeKey> = {
     importLicense: 'Import license',
     compare: 'Compare editions',
     contactSales: 'Contact sales',
+    blockedFeature: '{feature}: not available',
+    blockedGeneric: 'Enterprise features are not available',
+    blockedNote: 'Open source features keep working as usual.',
+    viewLicense: 'View license status',
+    importNew: 'Import a new license',
     fName_agentic_investigation: 'Autonomous investigation',
     fDesc_agentic_investigation: 'The model runs SPL over several rounds to gather its own evidence, then gives a timeline, ATT&CK mapping and next steps.',
     fName_incident_report: 'Incident reports',

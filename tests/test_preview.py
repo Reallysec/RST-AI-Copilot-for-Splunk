@@ -299,7 +299,7 @@ REDACTED = {"Hunter22!x", "abc/def:ghi", "s3cr/et:val"}
 PROV_IDS = [c[0] for c in PROV_CASES]
 
 
-def _llm_echo(sent, key="prompt", reply=lambda p: {"summary": " / ".join(_placeholders(p))}):
+def _llm_echo(sent, key="prompt", reply=lambda p: {"summary": "echo " + " / ".join(_placeholders(p))}):
     def chat(sk, system, prompt, cfg, **k):
         sent[key] = prompt
         return reply(prompt), "requests", None

@@ -186,13 +186,33 @@ class LLMClient:
         self._post_with_retry(payload, timeout=min(self.timeout_seconds, 30))
 
     def chat_json(self, system: str, user: str) -> dict[str, Any]:
+        try:
+            return self._chat_json(system, user, self.max_tokens)
+        except LLMError as e:
+            if e.category != "truncated":
+                raise
+            # How long a model thinks varies from run to run: the same request
+            # usually fits with more room (seen in about 1 of 25 investigations).
+            logger.warning("LLM output truncated at max_tokens=%d; retrying once with twice that", self.max_tokens)
+            spent = self.last_usage
+            try:
+                result = self._chat_json(system, user, self.max_tokens * 2)
+            except LLMError as again:
+                if again.status_code in (400, 413, 422):
+                    raise e from again  # the model allows no larger max_tokens
+                raise  # still truncated, or a real outage the router must see
+            if spent and self.last_usage:
+                self.last_usage = {k: v + spent.get(k, 0) for k, v in self.last_usage.items()}
+            return result
+
+    def _chat_json(self, system: str, user: str, max_tokens: int) -> dict[str, Any]:
         payload = {
             "model": self.model,
             "messages": [
                 {"role": "system", "content": system},
                 {"role": "user", "content": user},
             ],
-            "max_tokens": self.max_tokens,
+            "max_tokens": max_tokens,
             "temperature": self.temperature,
             "stream": False,
             **self.reasoning_params,
@@ -211,7 +231,10 @@ class LLMClient:
             parsed = json.loads(cleaned)
         except json.JSONDecodeError as e:
             parsed = _extract_first_json_object(cleaned)
-            if parsed is None and finish_reason == "length":
+            # Some gateways report another finish_reason when thinking used up the
+            # budget; an empty answer is the same failure and deserves the same retry.
+            empty = not cleaned and finish_reason != "content_filter"
+            if parsed is None and (finish_reason == "length" or empty):
                 # Reasoning models can spend the whole budget before (or midway
                 # through) the JSON — say so instead of a bare "invalid JSON".
                 import copilot_llm_reasoning as _rs
@@ -220,7 +243,7 @@ class LLMClient:
                           "this model's thinking cannot be switched off: use a non-reasoning model, "
                           "or send less at once")
                 raise LLMError(
-                    f"LLM output truncated at max_tokens={self.max_tokens} (finish_reason=length); {advice}",
+                    f"LLM output truncated at max_tokens={max_tokens} (finish_reason={finish_reason}); {advice}",
                     category="truncated",
                 ) from e
             if parsed is None:

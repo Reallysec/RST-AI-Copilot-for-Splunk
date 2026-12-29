@@ -181,12 +181,42 @@ class TestJsonExtraction:
         with pytest.raises(LLMError) as ei:
             client(max_tokens=1024).chat_json("s", "u")
         assert ei.value.category == "truncated"
-        assert "max_tokens=1024" in str(ei.value)
+        assert "max_tokens=2048" in str(ei.value)  # after the one retry with twice the room
+
+    def test_truncated_output_is_retried_once_with_more_room(self, monkeypatch, no_sleep):
+        cut = {"choices": [{"message": {"content": ""}, "finish_reason": "length"}],
+               "usage": {"prompt_tokens": 10, "completion_tokens": 100}}
+        whole = {"choices": [{"message": {"content": '{"a": 1}'}}],
+                 "usage": {"prompt_tokens": 10, "completion_tokens": 120}}
+        sent, replies = [], [FakeResp(body=cut), FakeResp(body=whole)]
+        monkeypatch.setattr(requests, "post", lambda *a, **k: sent.append(k["json"]["max_tokens"]) or replies.pop(0))
+        c = client(max_tokens=1024)
+        assert c.chat_json("s", "u") == {"a": 1} and sent == [1024, 2048]
+        assert c.last_usage["total_tokens"] == 240  # both calls are billed
+
+        # A model that allows no more: the advice about truncation, not its HTTP 400.
+        replies[:] = [FakeResp(body=cut), FakeResp(status=400, body={"error": "max_tokens too large"})]
+        with pytest.raises(LLMError) as ei:
+            c.chat_json("s", "u")
+        assert ei.value.category == "truncated"
+
+        # An outage on the retry stays an outage, so the router can fail over.
+        def down(*a, **k):
+            if replies:
+                return replies.pop(0)
+            raise requests.Timeout()
+        replies[:] = [FakeResp(body=cut)]
+        monkeypatch.setattr(requests, "post", down)
+        with pytest.raises(LLMError) as ei:
+            c.chat_json("s", "u")
+        assert ei.value.category == "timeout"
 
     @pytest.mark.parametrize("base_url,model,can_off", [
         ("https://ark.cn-beijing.volces.com/api/v3", "doubao-seed-2-1-pro", True),
         ("https://api.minimaxi.com/v1", "MiniMax-M3", False),
         ("https://api.deepseek.com", "deepseek-reasoner", False),
+        ("https://api.synthetic.new/openai/v1", "hf:moonshotai/Kimi-K3.1-Pro", False),
+        ("https://api.synthetic.new/openai/v1", "syn:large:vision", False),
     ])
     def test_truncation_advice_follows_whether_thinking_can_be_turned_off(self, monkeypatch, no_sleep, base_url, model, can_off):
         body = {"choices": [{"message": {"content": "<think>still thinking"}, "finish_reason": "length"}]}
@@ -197,6 +227,21 @@ class TestJsonExtraction:
         assert ei.value.category == "truncated" and "finish_reason=length" in msg
         assert ("Thinking mode to Off" in msg) is can_off
         assert ("cannot be switched off" in msg) is (not can_off)
+
+    def test_empty_answer_is_retried_whatever_finish_reason_says(self, monkeypatch, no_sleep):
+        # Seen with Kimi: thinking used the whole budget, yet not reported as "length".
+        empty = {"choices": [{"message": {"content": "", "reasoning": "hmm"}, "finish_reason": "stop"}]}
+        whole = {"choices": [{"message": {"content": '{"a": 1}'}}]}
+        sent, replies = [], [FakeResp(body=empty), FakeResp(body=whole)]
+        monkeypatch.setattr(requests, "post", lambda *a, **k: sent.append(k["json"]["max_tokens"]) or replies.pop(0))
+        assert client(max_tokens=1024).chat_json("s", "u") == {"a": 1} and sent == [1024, 2048]
+
+        # Blocked by the provider: more room does not help, so no second call.
+        blocked = {"choices": [{"message": {"content": None}, "finish_reason": "content_filter"}]}
+        replies[:] = [FakeResp(body=blocked)]
+        with pytest.raises(LLMError) as ei:
+            client(max_tokens=1024).chat_json("s", "u")
+        assert ei.value.category == "bad_json" and not replies
 
     def test_length_with_complete_json_still_parses(self, monkeypatch, no_sleep):
         body = {"choices": [{"message": {"content": '{"a": 3}'}, "finish_reason": "length"}]}

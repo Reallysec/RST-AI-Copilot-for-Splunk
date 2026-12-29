@@ -19,6 +19,7 @@ import splunk.admin as admin
 import copilot_bootstrap
 import copilot_base
 import copilot_analysis
+import copilot_case_context
 import copilot_enrich
 import copilot_psdecode
 import copilot_router
@@ -34,7 +35,9 @@ from copilot_masking import (MODE_AIRGAPPED, begin_vault, end_vault, mask_doc, m
 from copilot_api_errors import ApiError
 from copilot_prompts import resolve_language, with_language
 from alert_investigation_core import (
-    FOLLOWUP_SYSTEM_NOTE, INVESTIGATE_SYSTEM_PROMPT, build_followup_prompt, build_investigate_prompt,
+    FOLLOWUP_NO_TOOLS_NOTE, FOLLOWUP_SYSTEM_NOTE, FOLLOWUP_TOOLS_NOTE, HISTORY_NOTE, INVESTIGATE_SYSTEM_PROMPT,
+    NEARBY_EMPTY_NOTE, NEARBY_NOTE, NEARBY_PARTIAL_NOTE, NEARBY_ZONE_NOTE, NOT_A_CONCLUSION_NOTE,
+    build_followup_prompt, build_history_block, build_investigate_prompt,
 )
 from copilot_toolguard import ANALYST_SPL_NOTE
 
@@ -48,12 +51,12 @@ MAX_PRIOR_LEN = 40000
 # Bookkeeping on a returned conclusion that is not part of the finding itself:
 # left out when the conclusion goes back to the LLM as a follow-up's background.
 _PRIOR_DROP = ("tool_trace", "evidence_check", "mask_hints", "spl_check", "context_count", "agentic",
-               "agentic_steps", "degraded", "fallback_searches", "rag_chunks_used", "parent_id")
+               "agentic_steps", "degraded", "fallback_searches", "rag_chunks_used", "past_cases_used", "parent_id", "analysis_id")
 
 
 def evidence_context(calls, mode, limit=None):
     """What the failed agentic turn already pulled with run_spl, as context for
-    the requests fallback: [{query, rows}] (rows = the masked <=5 rows the model
+    the requests fallback: [{query, rows}] (rows = the masked rows the model
     saw). Same read-only guard, same masking, zero extra searches or time.
     Earliest queries win when it would exceed ``limit`` (what's left of
     MAX_CONTEXT_LEN after the caller's own context). Re-masked as a
@@ -182,6 +185,45 @@ def mask_prior(inv, mode, vault):
     return json.dumps(mask_doc(doc, mode), ensure_ascii=False)
 
 
+# What an earlier conclusion on the same entity contributes to a new prompt.
+_CASE_KEEP = ("summary", "alert_type", "severity", "confidence", "is_likely_false_positive",
+              "false_positive_reason", "affected_assets", "mask_hints", "evidence_check")
+
+
+def history_prompt(cases, mode, vault):
+    """(masked lines for the prompt, raw text for the evidence check). Outside
+    airgapped a conclusion without its masking record is skipped: names in its
+    free text could not be found and would reach the LLM in clear."""
+    lines, evidence = [], []
+    for c in cases:
+        doc = {k: c["payload"][k] for k in _CASE_KEEP if k in c["payload"]}
+        if isinstance(doc.get("affected_assets"), list):
+            doc["affected_assets"] = doc["affected_assets"][:5]
+        if mode != MODE_AIRGAPPED:
+            if not vault or not isinstance(doc.get("mask_hints"), list):
+                continue
+            register_hints(doc, vault)
+        try:
+            day = time.strftime("%Y-%m-%d", time.gmtime(float(c.get("created_at") or 0)))
+        except (TypeError, ValueError, OverflowError, OSError):
+            day = "?"
+        lines.append(f"[{day}] {mask_prior(doc, mode, vault)}")
+        evidence.append(prior_evidence(doc))
+    return lines, evidence
+
+
+def nearby_prompt(rows, mode, vault):
+    """(masked JSON for the prompt, the same rows raw for the evidence check)."""
+    safe = mask_doc(copilot_psdecode.enrich_obj(rows, mode != MODE_AIRGAPPED), mode)
+    if vault:
+        safe = vault.mask_known_obj(safe)
+    safe = copilot_case_context.clip_rows(safe)
+    if not safe:
+        return None, None
+    return (json.dumps(safe, ensure_ascii=False),
+            json.dumps(copilot_psdecode.enrich_obj(rows[:len(safe)]), ensure_ascii=False))
+
+
 def attach_trace(result, engine, tools_on, calls):
     """Put the agentic retrieval trace on the conclusion (the dialog's 「N 轮」
     pill + 检索过程 section read agentic / agentic_steps / tool_trace), so it is
@@ -286,6 +328,33 @@ class CopilotInvestigateHandler(copilot_base.CopilotBaseHandler):
             alert = copilot_psdecode.enrich_text(alert) if alert else alert
             context = copilot_psdecode.enrich_text(context) if context else context
 
+            # Gathered here, not by the model: the alert entity's own logs, earlier
+            # conclusions on it and the runbooks (copilot_case_context).
+            try:
+                doc = json.loads(alert or "null")  # raw values: they go to Splunk, not to the LLM
+            except (TypeError, ValueError):
+                doc = None
+            auto_context = copilot_case_context.enabled()
+            nearby = cases = None
+            refs, kb_used, kb_evidence = "", 0, []
+            if auto_context:
+                if not context and isinstance(doc, dict):
+                    nearby = copilot_case_context.nearby_events(sk, doc)
+                    if nearby:
+                        safe_context, context = nearby_prompt(nearby, mode, vault)
+                if not followup and isinstance(doc, dict):
+                    cases = copilot_case_context.past_cases(KVStore(sk), doc, source_alert)
+                hits = copilot_case_context.kb_hits(sk, doc, followup["question"] if followup else "",
+                                                    getattr(self, "userName", None))
+                if hits:
+                    import copilot_kb
+                    refs, kb_used = copilot_kb.reference_block(hits, mode), len(hits)
+                    if vault:
+                        refs = vault.mask_known(refs)
+                    kb_evidence = [f"{h.get('title', '')} {h.get('text', '')}" for h in hits]
+            case_lines, case_evidence = history_prompt(cases or [], mode, vault)
+            history = build_history_block(case_lines) if case_lines else ""
+
             cfg = load_llm_config(sk)
             if followup:
                 # Masked after the alert, in the same vault: a value the alert
@@ -295,10 +364,10 @@ class CopilotInvestigateHandler(copilot_base.CopilotBaseHandler):
                 safe_question = mask_text(vault.mask_known(question) if vault else question, mode)
 
                 def build_prompt(ctx):
-                    return build_followup_prompt(safe_alert, safe_prior, safe_question, ctx, sourcetype or None)
+                    return refs + build_followup_prompt(safe_alert, safe_prior, safe_question, ctx, sourcetype or None)
             else:
                 def build_prompt(ctx):
-                    return build_investigate_prompt(safe_alert, ctx, sourcetype or None)
+                    return refs + build_investigate_prompt(safe_alert, ctx, sourcetype or None) + history
             user_prompt = build_prompt(safe_context)
             # Trusted asset context (egress-gated: injected only in private/airgapped).
             # Uses the UNMASKED alert dict to resolve real host/user/ip -> business asset.
@@ -323,10 +392,19 @@ class CopilotInvestigateHandler(copilot_base.CopilotBaseHandler):
                 agentic = None
             tools_on = agentic is not None
             system_prompt = INVESTIGATE_SYSTEM_PROMPT
+            if nearby is not None:
+                system_prompt += NEARBY_NOTE if safe_context else NEARBY_EMPTY_NOTE
+                if nearby.partial:
+                    system_prompt += NEARBY_PARTIAL_NOTE
+                if nearby.zone_unknown:
+                    system_prompt += NEARBY_ZONE_NOTE.format(
+                        hours=copilot_time_anchor._hours(copilot_time_anchor.NAIVE_SLACK))
+            if history:
+                system_prompt += HISTORY_NOTE
             if tools_on:
                 system_prompt += agentic.system_addendum(followup)
             if followup:
-                system_prompt += FOLLOWUP_SYSTEM_NOTE
+                system_prompt += FOLLOWUP_SYSTEM_NOTE + (FOLLOWUP_TOOLS_NOTE if tools_on else FOLLOWUP_NO_TOOLS_NOTE)
             system_prompt += copilot_psdecode.PROMPT_NOTE + ANALYST_SPL_NOTE
             # Pin the agent's search windows to the alert's own time, not "now"
             # (rc3: an older alert's investigation searched the wrong day). A
@@ -360,12 +438,20 @@ class CopilotInvestigateHandler(copilot_base.CopilotBaseHandler):
                 return build_prompt(ctx) + asset_suffix
 
             try:
-                result, engine, usage = copilot_router.chat_json(sk, system_prompt, user_prompt, cfg,
-                                                          max_tokens=4096, timeout_seconds=180,
-                                                          tools=tools_on, mask_mode=mode,
-                                                          user_name=getattr(self, "userName", None),
-                                                          trace_out=calls, fallback_user=fallback_user,
-                                                          anchor=copilot_time_anchor.iso(anchor) if anchor else None)
+                for note in ("", NOT_A_CONCLUSION_NOTE):
+                    del calls[:], fallback_queries[:]
+                    result, engine, usage = copilot_router.chat_json(
+                        sk, system_prompt, user_prompt + note, cfg,
+                        # A model whose thinking cannot be switched off needs more than
+                        # the default: a larger [llm] max_tokens counts here too.
+                        max_tokens=max(4096, int(cfg.get("max_tokens") or 0)), timeout_seconds=180,
+                        tools=tools_on, mask_mode=mode, user_name=getattr(self, "userName", None),
+                        trace_out=calls, fallback_user=fallback_user,
+                        anchor=copilot_time_anchor.iso(anchor) if anchor else None)
+                    if isinstance(result, dict) and str(result.get("summary") or "").strip():
+                        break
+                else:
+                    raise LLMError("the model did not return an investigation conclusion (no summary)")
             except LLMError as e:
                 logger.error("copilot_investigate LLM error: %s", e)
                 audit_record("investigate", getattr(self, "userName", None), model=cfg.get("model"),
@@ -380,6 +466,7 @@ class CopilotInvestigateHandler(copilot_base.CopilotBaseHandler):
             # A follow-up's claims may rest on the earlier conclusion and on the
             # entities the analyst named in the question.
             extra = (prior_evidence(followup["prior"]), followup["question"]) if followup else ()
+            extra = (*extra, *case_evidence, *kb_evidence)
             attach_evidence_check(result, vault, alert, context, asset_block,
                                   answered_from(engine, calls, used_q), extra)
             if followup:  # before the hints: the next follow-up masks the question's values too
@@ -392,9 +479,14 @@ class CopilotInvestigateHandler(copilot_base.CopilotBaseHandler):
                 # the free text carries is caught too.
                 result["mask_hints"] = vault.hints(result)
             attach_trace(result, engine, tools_on, calls)  # ui_trace restores the trace's SPL itself
-            mark_fallback(result, engine, fallback_queries)
+            if tools_on:  # a single pass answered by the other engine lost nothing
+                mark_fallback(result, engine, fallback_queries)
             copilot_splcheck.mark_actions(result, sk, getattr(self, "userName", None))  # advice SPL splunkd won't parse
             result["context_count"] = count_context(context, engine, calls, used_rows)
+            if kb_used:
+                result["rag_chunks_used"] = kb_used
+            if case_lines:
+                result["past_cases_used"] = len(case_lines)
             confInfo["result"].append("analysis", json.dumps(result, ensure_ascii=False))
             rec_id = None
             try:  # best-effort archive — never break the analysis response
@@ -412,6 +504,7 @@ class CopilotInvestigateHandler(copilot_base.CopilotBaseHandler):
                          severity=result.get("severity"), confidence=result.get("confidence"),
                          tools=(engine == "agentic" and tools_on),
                          fallback_context=used_q, followup=bool(followup), analysis_id=rec_id,
+                         nearby_events=len(nearby or []), past_cases=len(case_lines), kb_hits=kb_used,
                          parent_id=followup["parent_id"] if followup else None)
 
         except admin.ArgValidationException:

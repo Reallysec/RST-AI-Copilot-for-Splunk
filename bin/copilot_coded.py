@@ -61,6 +61,7 @@ MESSAGES: dict[str, str] = {
     "llm_not_configured": "AI 模型尚未配置（{missing} 为空）。请到「AI 配置」页填写模型地址和模型名。",
     "llm_api_key_missing": "AI 模型的 API Key 尚未配置。请到「AI 配置」页填写，或设置环境变量 RST_COPILOT_LLM_API_KEY。",
     "search_failed": "Splunk 搜索失败：{reason}",
+    "troubleshoot_bad_target": "无法排查「{value}」：请填写要查的索引、告警或搜索，名字里不能有通配符 *。",
     "deploy_rejected": "Splunk 拒绝了这条保存的搜索：{reason}",
     "noise_no_backup": "规则 {rule} 没有降噪备份，无法撤销",
     "advisor_no_backup": "保存的搜索「{savedsearch}」没有可回滚的备份（只有经本页应用过改写的搜索才有）",
