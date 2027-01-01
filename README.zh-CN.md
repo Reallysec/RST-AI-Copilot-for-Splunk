@@ -13,7 +13,7 @@
 <p align="center">
   <a href="https://github.com/reallysec/RST-AI-Copilot-for-Splunk/releases"><img src="https://img.shields.io/github/v/release/reallysec/RST-AI-Copilot-for-Splunk?label=release&color=65A637" alt="最新版本"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-AGPL--3.0-1BA9F5" alt="License: AGPL-3.0"></a>
-  <img src="https://img.shields.io/badge/Splunk%20Enterprise-10.0%E2%80%9310.5-000000" alt="Splunk Enterprise 10.0-10.5">
+  <img src="https://img.shields.io/badge/Splunk%20Enterprise-10.0%E2%80%9310.6-000000" alt="Splunk Enterprise 10.0-10.6">
   <img src="https://img.shields.io/badge/package-.spl-000000" alt="Splunk 应用包">
   <a href="https://reallysec.com/docs/splunk-ai-copilot"><img src="https://img.shields.io/badge/docs-reallysec.com-343741" alt="文档"></a>
 </p>
@@ -35,7 +35,7 @@
 
 ## 快速开始
 
-需要搜索头上的 Splunk Enterprise 10.0–10.5（10.2+ 且 Python 3.13 才能用 agentic 引擎，低于此版本自动回退），安装所需的 `admin_all_objects` 权限，以及一个搜索头能访问的 OpenAI 兼容大模型端点（[完整要求](https://reallysec.com/docs/splunk-ai-copilot/install/requirements)）。暂不支持 Splunk Cloud：应用内在线更新无法通过 Cloud 审核。
+需要搜索头上的 Splunk Enterprise 10.0–10.6（10.2+ 且 Python 3.13 才能用 agentic 引擎，低于此版本自动回退），安装所需的 `admin_all_objects` 权限，以及一个搜索头能访问的 OpenAI 兼容大模型端点（[完整要求](https://reallysec.com/docs/splunk-ai-copilot/install/requirements)）。暂不支持 Splunk Cloud：应用内在线更新无法通过 Cloud 审核。
 
 [Releases](https://github.com/reallysec/RST-AI-Copilot-for-Splunk/releases) 的每个版本都带同一版本号的这些安装包：
 
@@ -126,7 +126,7 @@ $SPLUNK_HOME/bin/splunk restart
 
 | 组件 | 支持范围 |
 |---|---|
-| Splunk | Splunk Enterprise 10.0–10.5。agentic 引擎需 10.2+ 且 Python 3.13；低于此版本自动使用功能完整的 `requests` 引擎。实测环境：Splunk Enterprise 10.4.1、Python 3.13、RHEL 8 |
+| Splunk | Splunk Enterprise 10.0–10.6。agentic 引擎需 10.2+ 且 Python 3.13；低于此版本自动使用功能完整的 `requests` 引擎。实测环境：Splunk Enterprise 10.4.1、Python 3.13、RHEL 8 |
 | 平台 | `selfcontained` 安装包只支持 Linux x86_64（内含 x86_64 原生库）；Windows 或 ARM（aarch64）请用 `fallback` 或 `splunkbase` 安装包 |
 | Splunk Free | 只能用开源版功能。企业版功能不可用：Splunk Free 没有登录，定时任务拿不到会话 key，许可心跳、定时报表和通知都不会运行 |
 | 大模型端点 | 火山方舟、任意 OpenAI 兼容 API、自建 vLLM / Ollama |

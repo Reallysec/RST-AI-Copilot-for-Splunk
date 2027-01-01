@@ -47,8 +47,12 @@ def store_secret(session_key: str, key: str, value: str) -> bool:
                                 namespace=APP_NAME, owner="nobody", sessionKey=system_key(session_key))
         except Exception:
             pass  # not present yet
+        if not value:
+            # Clearing: Splunk refuses an empty password (HTTP 400), so the
+            # delete above is the whole job. Report whether it worked.
+            return get_secret(session_key, key, raise_on_error=True) is None
         cred = entity.Entity(["storage", "passwords"], key,
-                             contents={"password": value or ""},
+                             contents={"password": value},
                              namespace=APP_NAME, owner="nobody")
         entity.setEntity(cred, sessionKey=system_key(session_key))
         return True

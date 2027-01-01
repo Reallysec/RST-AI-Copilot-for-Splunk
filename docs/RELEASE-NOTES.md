@@ -16,6 +16,20 @@ heading. A tag build fails when version or releaseDate do not match. -->
 
 ---
 
+## 2.2.1 — 2027-01-01
+
+### Improvements
+
+- The self-contained package is about a quarter smaller (19 MB instead of 26 MB). Nothing
+  was removed that the app uses.
+- The app icon is sharp on high-resolution screens and on Splunkbase.
+- Splunk Enterprise 10.6 is now listed as supported. 2.2.0 was already tested on it.
+
+### Fixes
+
+- Activating a license no longer writes two "store_encrypted_credential failed" errors to
+  the Splunk log. The activation itself was not affected.
+
 ## 2.2.0 — 2026-12-30
 
 ### New

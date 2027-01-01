@@ -117,9 +117,13 @@ class CopilotGate:
                 )
             except Exception:
                 pass  # not present yet
+            if not credential_value:
+                # Clearing: Splunk refuses an empty password (HTTP 400), so the
+                # delete above is the whole job. Report whether it worked.
+                return self._get_encrypted_credential(credential_key, raise_on_error=True) is None
             cred = entity.Entity(
                 ['storage', 'passwords'], credential_key,
-                contents={'password': credential_value or ''},
+                contents={'password': credential_value},
                 namespace=APP_NAME, owner='nobody',
             )
             entity.setEntity(cred, sessionKey=system_key(self.getSessionKey()))

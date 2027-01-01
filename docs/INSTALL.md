@@ -6,11 +6,11 @@ Applies to v2.0.x. See also [COMPLIANCE.md](COMPLIANCE.md) and [PRIVACY.md](PRIV
 
 ## 1. Prerequisites
 
-- Splunk Enterprise **10.0–10.5** (the range declared in `app.manifest`; the
+- Splunk Enterprise **10.0–10.6** (the range declared in `app.manifest`; the
   `requests` engine works on all of them). The **agentic engine** (autonomous
   schema probing + SPL self-verification) additionally needs Splunk **10.2+ with
-  Python 3.13** and the vendored stack present (see §3). Tested configuration:
-  Splunk Enterprise 10.4.1, Python 3.13, RHEL 8. Other versions in the range are
+  Python 3.13** and the vendored stack present (see §3). Tested configurations:
+  Splunk Enterprise 10.4.1 and 10.6.2, Python 3.13, RHEL 8. Other versions in the range are
   expected to work but have not been tested.
 - The **selfcontained** package supports **Linux x86_64 only**: it bundles
   x86_64 Linux native libraries (compiled `.so` wheels). On Windows or ARM

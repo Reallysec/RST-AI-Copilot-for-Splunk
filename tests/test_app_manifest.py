@@ -7,7 +7,7 @@ comma means AND, so it matched nothing) and then ">=10.0,<10.6", although the
 public Packaging Toolkit accepts the latter. Across semantic_version 2.6 to 2.10,
 Spec / SimpleSpec / NpmSpec, and supported versions written as "10.0" (partial)
 or coerced to "10.0.0", only "*" matched every time. The supported range
-(10.0 to 10.5) is declared in the Splunkbase listing and the docs instead.
+(10.0 to 10.6) is declared in the Splunkbase listing and the docs instead.
 """
 import json
 import os
